@@ -2,12 +2,38 @@
               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
               xmlns:vm="clr-namespace:MergeFor.ToolWindows">
     <DataTemplate.Resources>
-        <!-- 远程 UI 的 DataTemplate 不会自动继承 VS 主题前景色，TextBlock 默认黑色在深色主题下不可见。
-             使用 SystemColors.WindowTextBrushKey（VS 主题切换时会被重新映射为合适颜色）确保浅/深主题均可读。 -->
+        <!-- 远程 UI 的 DataTemplate 不会自动继承 VS 主题前景色 -->
         <Style TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+
+        <!-- ListView 样式 -->
+        <Style TargetType="ListView">
+            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+            <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+
+        <!-- GridViewColumnHeader 样式 -->
+        <Style TargetType="GridViewColumnHeader">
+            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+            <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="8,4"/>
+        </Style>
+
+        <!-- 滚动条 -->
+        <Style TargetType="ScrollViewer">
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
         </Style>
     </DataTemplate.Resources>
+
     <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -31,14 +57,14 @@
                   IsEnabled="True">
             <ListView.View>
                 <GridView>
-                    <GridViewColumn Header="名称" DisplayMemberBinding="{Binding Name}" Width="120"/>
-                    <GridViewColumn Header="类型" DisplayMemberBinding="{Binding Type}" Width="50"/>
-                    <GridViewColumn Header="仓库地址" DisplayMemberBinding="{Binding RepositoryUrl}" Width="180"/>
+                    <GridViewColumn Header="名称" DisplayMemberBinding="{Binding Name}" Width="140"/>
+                    <GridViewColumn Header="类型" DisplayMemberBinding="{Binding Type}" Width="60"/>
+                    <GridViewColumn Header="仓库地址" DisplayMemberBinding="{Binding RepositoryUrl}" Width="200"/>
                     <GridViewColumn Header="源分支" DisplayMemberBinding="{Binding SourceBranch}" Width="80"/>
-                    <GridViewColumn Header="目标分支" DisplayMemberBinding="{Binding TargetBranches}" Width="120"/>
-                    <GridViewColumn Header="合并策略" DisplayMemberBinding="{Binding ConflictStrategy}" Width="80"/>
+                    <GridViewColumn Header="目标分支" DisplayMemberBinding="{Binding TargetBranches}" Width="140"/>
+                    <GridViewColumn Header="合并策略" DisplayMemberBinding="{Binding ConflictStrategy}" Width="90"/>
                     <GridViewColumn Header="计划" DisplayMemberBinding="{Binding Schedule}" Width="80"/>
-                    <GridViewColumn Header="启用" DisplayMemberBinding="{Binding Enabled}" Width="50"/>
+                    <GridViewColumn Header="启用" DisplayMemberBinding="{Binding Enabled}" Width="60"/>
                 </GridView>
             </ListView.View>
         </ListView>
