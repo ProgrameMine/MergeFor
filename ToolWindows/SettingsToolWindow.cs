@@ -16,7 +16,9 @@ public class SettingsToolWindow : ToolWindow
     {
         _configService = configService;
         _scheduler = scheduler;
-        Title = "%MergeFor.SettingsToolWindow.DisplayName%";
+        // 直接使用字面字符串作为标题。原 "%MergeFor.SettingsToolWindow.DisplayName%" 资源引用
+        // 因项目未包含 .resx 资源文件无法解析，导致 Tab 页名显示为字面 %...% 文本。
+        Title = "MergeFor 同步设置";
     }
 
     public override ToolWindowConfiguration ToolWindowConfiguration => new()

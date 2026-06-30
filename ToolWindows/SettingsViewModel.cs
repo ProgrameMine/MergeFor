@@ -38,6 +38,9 @@ internal class SettingsViewModel : INotifyPropertyChanged
                 _selectedProfile = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasSelection));
+                // 选中项变化后主动通知 RemoteUI 宿主重新求值 CanExecute，
+                // 使删除按钮在选中/未选中之间正确切换启用状态。
+                DeleteCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -45,7 +48,8 @@ internal class SettingsViewModel : INotifyPropertyChanged
     public bool HasSelection => SelectedProfile is not null;
 
     public ICommand AddCommand { get; }
-    public ICommand DeleteCommand { get; }
+    // 声明为 RelayCommand 以便在选中项变化时调用 RaiseCanExecuteChanged 重新启用按钮。
+    public RelayCommand DeleteCommand { get; }
     public ICommand SaveCommand { get; }
 
     public SettingsViewModel(SyncConfigurationService configService, SyncScheduler scheduler)
@@ -375,11 +379,10 @@ internal class RelayCommand : ICommand
     private readonly Action<object?> _execute;
     private readonly Func<object?, bool>? _canExecute;
 
-    public event EventHandler? CanExecuteChanged
-    {
-        add => CommandManager.RequerySuggested += value;
-        remove => CommandManager.RequerySuggested -= value;
-    }
+    // 远程 UI（RemoteUI）下扩展进程无 WPF 消息泵，CommandManager.RequerySuggested 永远不会触发，
+    // 导致 CanExecute 仅在绑定时求值一次、之后不再更新（DeleteCommand 因此永久禁用）。
+    // 改为显式事件，由调用方在状态变化时主动调用 RaiseCanExecuteChanged 通知宿主进程重新求值。
+    public event EventHandler? CanExecuteChanged;
 
     public RelayCommand(Action<object?> execute, Func<object?, bool>? canExecute = null)
     {
@@ -389,4 +392,12 @@ internal class RelayCommand : ICommand
 
     public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
     public void Execute(object? parameter) => _execute(parameter);
+
+    /// <summary>
+    /// 显式触发 CanExecuteChanged，通知 RemoteUI 宿主进程重新查询 CanExecute 以刷新按钮启用状态。
+    /// </summary>
+    public void RaiseCanExecuteChanged()
+    {
+        CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+    }
 }
