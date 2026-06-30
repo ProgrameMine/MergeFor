@@ -2,12 +2,101 @@
               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
               xmlns:vm="clr-namespace:MergeFor.ToolWindows">
     <DataTemplate.Resources>
-        <!-- 远程 UI 的 DataTemplate 不会自动继承 VS 主题前景色，TextBlock 默认黑色在深色主题下不可见。
-             使用 SystemColors.WindowTextBrushKey（VS 主题切换时会被重新映射为合适颜色）确保浅/深主题均可读。 -->
+        <!--
+            RemoteUI DataTemplate 不会自动继承 VS 主题资源。以下样式全部使用 VS 内置的动态画刷，
+            确保在 Light / Dark / High Contrast 主题下都能正确渲染。
+        -->
+
+        <!-- ====== 通用文字块 ====== -->
         <Style TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+
+        <!-- ====== 输入框（TextBox） ====== -->
+        <Style TargetType="TextBox" x:Key="MergeForTextBox">
+            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+            <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="4,2"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Style.Triggers>
+                <Trigger Property="IsFocused" Value="True">
+                    <Setter Property="BorderBrush" Value="#007ACC"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"/>
+                    <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- ====== 下拉框（ComboBox） ====== -->
+        <Style TargetType="ComboBox" x:Key="MergeForComboBox">
+            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+            <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Style.Triggers>
+                <Trigger Property="IsFocused" Value="True">
+                    <Setter Property="BorderBrush" Value="#007ACC"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- ====== 复选框 ====== -->
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <!-- ====== 按钮 ====== -->
+        <Style TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+            <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,4"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- ====== 分组框 ====== -->
+        <Style TargetType="GroupBox">
+            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+
+        <!-- ====== 列表框 ====== -->
+        <Style TargetType="ListBox">
+            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
+            <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="6,4"/>
+        </Style>
+
+        <!-- ====== 分隔条 ====== -->
+        <Style TargetType="GridSplitter">
+            <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"/>
         </Style>
     </DataTemplate.Resources>
+
+    <!-- ====== 主布局 ====== -->
     <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -15,46 +104,53 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
+        <!-- 标题 -->
         <TextBlock Grid.Row="0"
                    Text="MergeFor 同步配置管理"
                    FontSize="16"
                    FontWeight="Bold"
                    Margin="0,0,0,8"/>
 
+        <!-- 工具栏 -->
         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8" HorizontalAlignment="Left">
-            <TextBlock Text="配置文件:" FontWeight="SemiBold" VerticalAlignment="Center"/>
-            <TextBlock Text="{Binding ConfigPath}" FontSize="11" Margin="6,0,12,0" VerticalAlignment="Center"/>
-            <Button Content="添加配置" Command="{Binding AddCommand}" Padding="8,2" Margin="0,0,6,0"/>
-            <Button Content="删除配置" Command="{Binding DeleteCommand}" Padding="8,2" Margin="0,0,6,0"/>
-            <Button Content="保存" Command="{Binding SaveCommand}" Padding="8,2" FontWeight="Bold"/>
-            <TextBlock Text="{Binding ErrorMessage}" Margin="12,0,0,0" VerticalAlignment="Center"
+            <TextBlock Text="配置文件:" VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <TextBlock Text="{Binding ConfigPath}" FontSize="11" Margin="0,0,12,0" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"/>
+            <Button Content="添加配置" Command="{Binding AddCommand}" Margin="0,0,6,0"/>
+            <Button Content="删除配置" Command="{Binding DeleteCommand}" Margin="0,0,6,0"/>
+            <Button Content="保存" Command="{Binding SaveCommand}" Margin="0,0,12,0"
+                    FontWeight="SemiBold" Padding="16,4"/>
+            <TextBlock Text="{Binding ErrorMessage}" VerticalAlignment="Center"
                        Foreground="{DynamicResource {x:Static SystemColors.HotTrackBrushKey}}"/>
         </StackPanel>
 
+        <!-- 主内容区域 -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="180"/>
+                <ColumnDefinition Width="200"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
+            <!-- 左侧：配置列表 -->
             <ListBox Grid.Column="0"
                      ItemsSource="{Binding Profiles}"
                      SelectedItem="{Binding SelectedProfile}"
-                     DisplayMemberPath="Name"
-                     IsEnabled="True"
-                     BorderThickness="1"/>
+                     DisplayMemberPath="Name"/>
 
+            <!-- 分隔条 -->
             <GridSplitter Grid.Column="1"
                           Width="4"
                           HorizontalAlignment="Center"
-                          VerticalAlignment="Stretch"
-                          ResizeBehavior="PreviousAndNext"/>
+                          VerticalAlignment="Stretch"/>
 
+            <!-- 右侧：编辑面板 -->
             <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
-                <StackPanel IsEnabled="{Binding HasSelection}" Margin="8,0,0,0">
-                    <GroupBox Header="基本信息" Margin="0,0,0,8">
-                        <Grid>
+                <StackPanel IsEnabled="{Binding HasSelection}" Margin="12,0,0,0">
+
+                    <!-- ====== 基本信息 ====== -->
+                    <GroupBox Header="基本信息">
+                        <Grid Margin="-14,-10">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
@@ -68,32 +164,42 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="名称:" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SelectedProfile.Name}" Margin="4,2"/>
-                            <TextBlock Grid.Row="0" Grid.Column="2" Text="启用:" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                            <CheckBox Grid.Row="0" Grid.Column="3" IsChecked="{Binding SelectedProfile.Enabled}" VerticalAlignment="Center" Margin="4,2"/>
+                            <!-- 名称 / 启用 -->
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="名称:"/>
+                            <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource MergeForTextBox}"
+                                     Margin="4,2" Text="{Binding SelectedProfile.Name}"/>
+                            <TextBlock Grid.Row="0" Grid.Column="2" Text="启用:" Margin="12,0,0,0"/>
+                            <CheckBox Grid.Row="0" Grid.Column="3" IsChecked="{Binding SelectedProfile.Enabled}"
+                                      Margin="4,0,0,0"/>
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="类型:" VerticalAlignment="Center"/>
+                            <!-- 类型 -->
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="类型:"/>
                             <ComboBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3"
+                                      Style="{StaticResource MergeForComboBox}"
                                       SelectedValue="{Binding SelectedProfile.TypeName}"
                                       SelectedValuePath="Content"
-                                      Margin="4,2"
-                                      Width="120"
-                                      HorizontalAlignment="Left">
-                                <ComboBoxItem>Git</ComboBoxItem>
-                                <ComboBoxItem>TFS</ComboBoxItem>
+                                      Margin="4,2" HorizontalAlignment="Left" Width="120">
+                                <ComboBoxItem Content="Git"/>
+                                <ComboBoxItem Content="TFS"/>
                             </ComboBox>
 
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="仓库地址:" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding SelectedProfile.RepositoryUrl}" Margin="4,2"/>
+                            <!-- 仓库地址 -->
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="仓库地址:"/>
+                            <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3"
+                                     Style="{StaticResource MergeForTextBox}"
+                                     Margin="4,2" Text="{Binding SelectedProfile.RepositoryUrl}"/>
 
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="本地路径:" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding SelectedProfile.LocalPath}" Margin="4,2"/>
+                            <!-- 本地路径 -->
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="本地路径:"/>
+                            <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3"
+                                     Style="{StaticResource MergeForTextBox}"
+                                     Margin="4,2" Text="{Binding SelectedProfile.LocalPath}"/>
                         </Grid>
                     </GroupBox>
 
-                    <GroupBox Header="身份验证" Margin="0,0,0,8">
-                        <Grid>
+                    <!-- ====== 身份验证 ====== -->
+                    <GroupBox Header="身份验证">
+                        <Grid Margin="-14,-10">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
@@ -105,17 +211,25 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Token:" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding SelectedProfile.TokenDisplay}" IsReadOnly="{Binding SelectedProfile.IsNotTokenVisible}" Margin="4,2" ToolTip="默认掩码显示，勾选右侧复选框可明文编辑"/>
-                            <CheckBox Grid.Row="0" Grid.Column="3" Content="显示明文" IsChecked="{Binding SelectedProfile.IsTokenVisible}" VerticalAlignment="Center" Margin="4,2"/>
+                            <!-- Token -->
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Token:"/>
+                            <TextBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="3"
+                                     Style="{StaticResource MergeForTextBox}"
+                                     Margin="4,2"
+                                     Text="{Binding SelectedProfile.Token, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="访问令牌（PAT），存储时经 DPAPI 加密"/>
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="用户名:" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding SelectedProfile.UserName}" Margin="4,2"/>
+                            <!-- 用户名 -->
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="用户名:"/>
+                            <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3"
+                                     Style="{StaticResource MergeForTextBox}"
+                                     Margin="4,2" Text="{Binding SelectedProfile.UserName}"/>
                         </Grid>
                     </GroupBox>
 
-                    <GroupBox Header="分支与合并" Margin="0,0,0,8">
-                        <Grid>
+                    <!-- ====== 分支与合并 ====== -->
+                    <GroupBox Header="分支与合并">
+                        <Grid Margin="-14,-10">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
@@ -126,29 +240,32 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="源分支:" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SelectedProfile.SourceBranch}" Margin="4,2"/>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="源分支:"/>
+                            <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource MergeForTextBox}"
+                                     Margin="4,2" Text="{Binding SelectedProfile.SourceBranch}"/>
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="目标分支:" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding SelectedProfile.TargetBranchesText}" Margin="4,2" ToolTip="多个分支用逗号分隔"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="目标分支:"/>
+                            <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource MergeForTextBox}"
+                                     Margin="4,2" Text="{Binding SelectedProfile.TargetBranchesText}"
+                                     ToolTip="多个分支用逗号分隔"/>
 
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="合并策略:" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="合并策略:"/>
                             <ComboBox Grid.Row="2" Grid.Column="1"
+                                      Style="{StaticResource MergeForComboBox}"
                                       SelectedValue="{Binding SelectedProfile.ConflictStrategyName}"
                                       SelectedValuePath="Content"
-                                      Margin="4,2"
-                                      Width="160"
-                                      HorizontalAlignment="Left">
-                                <ComboBoxItem>遇冲突停止</ComboBoxItem>
-                                <ComboBoxItem>使用本地</ComboBoxItem>
-                                <ComboBoxItem>使用远程</ComboBoxItem>
-                                <ComboBoxItem>自动合并</ComboBoxItem>
+                                      Margin="4,2" HorizontalAlignment="Left" Width="140">
+                                <ComboBoxItem Content="遇冲突停止"/>
+                                <ComboBoxItem Content="使用本地"/>
+                                <ComboBoxItem Content="使用远程"/>
+                                <ComboBoxItem Content="自动合并"/>
                             </ComboBox>
                         </Grid>
                     </GroupBox>
 
-                    <GroupBox Header="计划任务" Margin="0,0,0,8">
-                        <Grid>
+                    <!-- ====== 计划任务 ====== -->
+                    <GroupBox Header="计划任务">
+                        <Grid Margin="-14,-10">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
@@ -157,13 +274,16 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="间隔(分钟):" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SelectedProfile.IntervalMinutes}" Margin="4,2" ToolTip="定时同步的间隔分钟数，最小1，默认60"/>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="间隔(分钟):"/>
+                            <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource MergeForTextBox}"
+                                     Margin="4,2" Text="{Binding SelectedProfile.IntervalMinutes}"
+                                     ToolTip="定时同步的间隔分钟数，最小1，默认60"/>
                         </Grid>
                     </GroupBox>
 
-                    <GroupBox Header="提交与推送" Margin="0,0,0,8">
-                        <Grid>
+                    <!-- ====== 提交与推送 ====== -->
+                    <GroupBox Header="提交与推送">
+                        <Grid Margin="-14,-10">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
@@ -172,22 +292,25 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="80"/>
                                 <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="30"/>
-                                <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="自动提交:" VerticalAlignment="Center"/>
-                            <CheckBox Grid.Row="0" Grid.Column="1" IsChecked="{Binding SelectedProfile.AutoCommit}" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Row="0" Grid.Column="2" Text="" Grid.ColumnSpan="3"/>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="自动提交:"/>
+                            <CheckBox Grid.Row="0" Grid.Column="1" IsChecked="{Binding SelectedProfile.AutoCommit}"
+                                      Margin="4,0,0,0"/>
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="自动推送:" VerticalAlignment="Center"/>
-                            <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="{Binding SelectedProfile.AutoPush}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="自动推送:"/>
+                            <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="{Binding SelectedProfile.AutoPush}"
+                                      Margin="4,0,0,0"/>
 
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="提交模板:" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="4" Text="{Binding SelectedProfile.CommitMessageTemplate}" Margin="4,2" ToolTip="支持 {SourceBranch} {TargetBranch} {Timestamp} 占位符"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="提交模板:"/>
+                            <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
+                                     Style="{StaticResource MergeForTextBox}"
+                                     Margin="4,2" Text="{Binding SelectedProfile.CommitMessageTemplate}"
+                                     ToolTip="支持 {SourceBranch} {TargetBranch} {Timestamp} 占位符"/>
                         </Grid>
                     </GroupBox>
+
                 </StackPanel>
             </ScrollViewer>
         </Grid>

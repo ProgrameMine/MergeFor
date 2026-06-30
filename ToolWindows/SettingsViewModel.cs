@@ -50,9 +50,6 @@ internal class SettingsViewModel : INotifyPropertyChanged
                 _selectedProfile = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasSelection));
-                // 选中项变化后主动通知 RemoteUI 宿主重新求值 CanExecute，
-                // 使删除按钮在选中/未选中之间正确切换启用状态。
-                DeleteCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -188,7 +185,6 @@ internal class ProfileEditViewModel : INotifyPropertyChanged
     private bool _autoPush = true;
     private string _commitMessageTemplate = "Auto-merge {SourceBranch} into {TargetBranch} at {Timestamp}";
     private bool _enabled = true;
-    private bool _isTokenVisible;
 
     /// <summary>
     /// 原始 Profile 引用，仅在扩展进程内使用，不标注 [DataMember]（SyncProfile 非 DataContract 类型）。
@@ -224,10 +220,11 @@ internal class ProfileEditViewModel : INotifyPropertyChanged
         set { _localPath = value; OnPropertyChanged(); }
     }
 
+    [DataMember]
     public string? Token
     {
         get => _token;
-        set { _token = value; OnPropertyChanged(); OnPropertyChanged(nameof(TokenDisplay)); }
+        set { _token = value; OnPropertyChanged(); }
     }
 
     [DataMember]
@@ -300,48 +297,6 @@ internal class ProfileEditViewModel : INotifyPropertyChanged
         set { _enabled = value; OnPropertyChanged(); }
     }
 
-    /// <summary>
-    /// 是否以明文显示 Token。默认 false（掩码显示，只读），勾选后可编辑（N4 修复）。
-    /// </summary>
-    [DataMember]
-    public bool IsTokenVisible
-    {
-        get => _isTokenVisible;
-        set
-        {
-            _isTokenVisible = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(IsNotTokenVisible));
-            OnPropertyChanged(nameof(TokenDisplay));
-        }
-    }
-
-    /// <summary>
-    /// IsTokenVisible 的反值，用于绑定 TextBox.IsReadOnly。
-    /// </summary>
-    [DataMember]
-    public bool IsNotTokenVisible => !_isTokenVisible;
-
-    /// <summary>
-    /// Token 的显示值：明文模式下返回真实 Token，掩码模式下返回圆点串（N4 修复）。
-    /// </summary>
-    [DataMember]
-    public string TokenDisplay
-    {
-        get => _isTokenVisible
-            ? (_token ?? string.Empty)
-            : (string.IsNullOrEmpty(_token) ? string.Empty : new string('•', _token.Length));
-        set
-        {
-            // 仅明文模式下接受编辑写入
-            if (_isTokenVisible)
-            {
-                _token = value;
-                OnPropertyChanged();
-            }
-        }
-    }
-
     [DataMember]
     public string TypeName
     {
@@ -405,6 +360,7 @@ internal class ProfileEditViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(TypeName));
         OnPropertyChanged(nameof(RepositoryUrl));
         OnPropertyChanged(nameof(LocalPath));
+        OnPropertyChanged(nameof(Token));
         OnPropertyChanged(nameof(UserName));
         OnPropertyChanged(nameof(SourceBranch));
         OnPropertyChanged(nameof(TargetBranchesText));
@@ -414,9 +370,6 @@ internal class ProfileEditViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(AutoPush));
         OnPropertyChanged(nameof(CommitMessageTemplate));
         OnPropertyChanged(nameof(Enabled));
-        OnPropertyChanged(nameof(IsTokenVisible));
-        OnPropertyChanged(nameof(IsNotTokenVisible));
-        OnPropertyChanged(nameof(TokenDisplay));
     }
 
     public void ApplyToProfile()
