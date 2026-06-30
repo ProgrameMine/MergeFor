@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="MergeFor.ecf75612-918f-4d9c-90bb-42f5c41b51db" Version="1.1.0" Language="en-US" Publisher="MoYun" />
+    <Identity Id="MergeFor.ecf75612-918f-4d9c-90bb-42f5c41b51db" Version="1.1.2" Language="en-US" Publisher="MoYun" />
     <DisplayName>MergeFor Auto Sync &amp; Merge Tool</DisplayName>
     <Description>Auto sync TFS/GitHub code and auto-merge git branches on schedule</Description>
     <MoreInfo>https://github.com/MergeFor</MoreInfo>
