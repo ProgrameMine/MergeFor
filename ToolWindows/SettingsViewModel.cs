@@ -50,6 +50,9 @@ internal class SettingsViewModel : INotifyPropertyChanged
                 _selectedProfile = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasSelection));
+                // 选中项变化后主动通知 RemoteUI 宿主重新求值 CanExecute，
+                // 使删除按钮在选中/未选中之间正确切换启用状态。
+                DeleteCommand.RaiseCanExecuteChanged();
             }
         }
     }
