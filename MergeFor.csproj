@@ -14,6 +14,13 @@
     <Company>MoYun</Company>
     <Authors>MoYun</Authors>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove=".vsextension\**" />
+    <Content Remove=".vsextension\**" />
+    <EmbeddedResource Remove=".vsextension\**" />
+    <None Remove=".vsextension\**" />
+    <Page Remove=".vsextension\**" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.VisualStudio.Extensibility.Sdk" Version="17.14.40608" PrivateAssets="all" />
