@@ -23,6 +23,7 @@ public class MergeForExtension : Extension
         serviceCollection.AddSingleton<SyncConfigurationService>();
         serviceCollection.AddSingleton<GitService>();
         serviceCollection.AddSingleton<TfsService>();
+        serviceCollection.AddSingleton<SyncLogService>();
         serviceCollection.AddSingleton<SyncOrchestrator>();
         serviceCollection.AddSingleton<SyncScheduler>();
     }

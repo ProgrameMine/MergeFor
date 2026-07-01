@@ -8,6 +8,7 @@ public class SyncScheduler : IDisposable
 {
     private readonly SyncConfigurationService _configService;
     private readonly SyncOrchestrator _orchestrator;
+    private readonly SyncLogService _log;
     private readonly Dictionary<string, Timer> _timers = new();
     /// <summary>
     /// 每个 Profile 一把信号量，防止同一 Profile 的定时回调重入执行（M1 修复）。
@@ -17,10 +18,11 @@ public class SyncScheduler : IDisposable
 
     public event Action<SyncResult>? OnSyncCompleted;
 
-    public SyncScheduler(SyncConfigurationService configService, SyncOrchestrator orchestrator)
+    public SyncScheduler(SyncConfigurationService configService, SyncOrchestrator orchestrator, SyncLogService log)
     {
         _configService = configService;
         _orchestrator = orchestrator;
+        _log = log;
     }
 
     public async Task InitializeAsync()
@@ -91,11 +93,13 @@ public class SyncScheduler : IDisposable
         if (!await semaphore.WaitAsync(0))
         {
             Debug.WriteLine($"[MergeFor] Profile {profile.Name} 上次同步仍在执行，跳过本次触发");
+            _log.LogWarning($"定时触发跳过：上次同步仍在执行", profile.Name);
             return;
         }
 
         try
         {
+            _log.LogInfo("定时触发同步", profile.Name);
             var result = await _orchestrator.ExecuteProfileAsync(profile);
             OnSyncCompleted?.Invoke(result);
         }
@@ -103,6 +107,7 @@ public class SyncScheduler : IDisposable
         {
             // ExecuteProfileAsync 内部已 try-catch，此处仅作兜底，观察异常避免被吞
             Debug.WriteLine($"[MergeFor] 同步任务异常: {ex}");
+            _log.LogError($"同步任务异常（调度器兜底）：{ex.Message}", profile.Name, ex);
         }
         finally
         {
@@ -119,6 +124,7 @@ public class SyncScheduler : IDisposable
         await semaphore.WaitAsync();
         try
         {
+            _log.LogInfo("手动触发同步", profile.Name);
             var result = await _orchestrator.ExecuteProfileAsync(profile);
             OnSyncCompleted?.Invoke(result);
             return result;
