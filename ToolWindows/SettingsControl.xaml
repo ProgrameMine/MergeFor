@@ -148,7 +148,7 @@
 
         <!-- 标题 -->
         <TextBlock Grid.Row="0"
-                   Text="MergeFor 同步配置管理"
+                   Text="同步配置管理"
                    FontSize="16"
                    FontWeight="Bold"
                    Margin="0,0,0,8"/>
