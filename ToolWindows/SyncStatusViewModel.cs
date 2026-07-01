@@ -25,6 +25,35 @@ internal class SyncStatusViewModel : INotifyPropertyChanged
     [DataMember]
     public ObservableCollection<ProfileViewModel> Profiles { get; } = new();
 
+    /// <summary>
+    /// 当前是否为深色主题。用于在 XAML 中通过 DataTrigger 切换文字颜色。
+    /// </summary>
+    [DataMember]
+    public bool IsDarkTheme { get; } = DetectDarkTheme();
+
+    /// <summary>
+    /// 检测当前是否为深色主题。优先读取 VS 注册表主题，失败则回退到 Windows 系统文字颜色。
+    /// </summary>
+    private static bool DetectDarkTheme()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\VisualStudio\17.0_ApplicationPrivateSettings\ColorTheme");
+            var value = key?.GetValue("") as string;
+            if (!string.IsNullOrEmpty(value))
+            {
+                return value.Contains("Dark", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        catch
+        {
+        }
+        var textColor = System.Windows.SystemColors.WindowTextColor;
+        var brightness = (textColor.R + textColor.G + textColor.B) / 3;
+        return brightness > 128;
+    }
+
     public SyncStatusViewModel(SyncConfigurationService configService)
     {
         _configService = configService;

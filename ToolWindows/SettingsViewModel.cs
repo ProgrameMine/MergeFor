@@ -80,6 +80,41 @@ internal class SettingsViewModel : INotifyPropertyChanged
     public bool HasSelection => SelectedProfile is not null;
 
     /// <summary>
+    /// 当前是否为深色主题。用于在 XAML 中通过 DataTrigger 切换文字颜色。
+    /// 检测顺序：VS 注册表主题 -> Windows 系统文字颜色 -> 默认浅色。
+    /// </summary>
+    [DataMember]
+    public bool IsDarkTheme { get; } = DetectDarkTheme();
+
+    /// <summary>
+    /// 检测当前是否为深色主题。
+    /// 优先读取 VS 主题注册表键，失败则回退到 Windows 系统文字颜色判断。
+    /// </summary>
+    private static bool DetectDarkTheme()
+    {
+        try
+        {
+            // VS 2022 主题存储在注册表中，键值包含 "Dark" 表示深色主题
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\VisualStudio\17.0_ApplicationPrivateSettings\ColorTheme");
+            var value = key?.GetValue("") as string;
+            if (!string.IsNullOrEmpty(value))
+            {
+                return value.Contains("Dark", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        catch
+        {
+            // 注册表读取失败，回退到系统颜色检测
+        }
+
+        // 回退：通过 Windows 系统文字颜色判断（文字颜色亮 = 深色主题）
+        var textColor = System.Windows.SystemColors.WindowTextColor;
+        var brightness = (textColor.R + textColor.G + textColor.B) / 3;
+        return brightness > 128;
+    }
+
+    /// <summary>
     /// 使用 RemoteUI 官方 <see cref="AsyncCommand"/> 替代自定义 RelayCommand。
 /// 自定义 ICommand 实现持有的委托不可序列化，RemoteUI 无法正确代理；
 /// AsyncCommand 由框架提供，内置跨进程代理支持。
