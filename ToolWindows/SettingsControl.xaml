@@ -118,9 +118,14 @@
                        TextTrimming="CharacterEllipsis"/>
             <Button Content="添加配置" Command="{Binding AddCommand}" Margin="0,0,6,0"/>
             <Button Content="删除配置" Command="{Binding DeleteCommand}" Margin="0,0,6,0"/>
-            <Button Content="保存" Command="{Binding SaveCommand}" Margin="0,0,12,0"
+            <Button Content="保存" Command="{Binding SaveCommand}" Margin="0,0,6,0"
                     FontWeight="SemiBold" Padding="16,4"/>
-            <TextBlock Text="{Binding ErrorMessage}" VerticalAlignment="Center"
+            <Button Content="测试同步" Command="{Binding TestSyncCommand}" Margin="0,0,12,0"
+                    IsEnabled="{Binding HasSelection}"
+                    ToolTip="保存当前配置并立即触发所选 Profile 的同步，用于验证配置是否正确"/>
+            <TextBlock Text="{Binding ErrorMessage}" VerticalAlignment="Center" Margin="0,0,12,0"
+                       Foreground="{DynamicResource {x:Static SystemColors.HotTrackBrushKey}}"/>
+            <TextBlock Text="{Binding TestResultMessage}" VerticalAlignment="Center"
                        Foreground="{DynamicResource {x:Static SystemColors.HotTrackBrushKey}}"/>
         </StackPanel>
 

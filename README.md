@@ -171,6 +171,13 @@ dotnet build MergeFor.csproj
 
 ## 版本历史
 
+### 1.2.0
+
+- 新增执行日志功能：每次同步（成功/失败）都写入日志文件
+- 日志位置：`%APPDATA%\MergeFor\logs\sync-YYYY-MM-DD.log`（按天滚动）
+- 失败时记录异常类型、消息和完整堆栈跟踪，便于排查
+- 日志服务线程安全（SemaphoreSlim 串行化写入），多 Profile 并发不会交错
+
 ### 1.1.5
 
 - 修复 Token 输入框无法输入的问题（移除掩码逻辑，改为直接双向绑定）

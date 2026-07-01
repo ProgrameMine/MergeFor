@@ -19,6 +19,8 @@ internal class SettingsViewModel : INotifyPropertyChanged
     private readonly SyncConfigurationService _configService;
     private readonly SyncScheduler _scheduler;
     private string? _errorMessage;
+    private string? _testResultMessage;
+    private bool _isTesting;
     private ProfileEditViewModel? _selectedProfile;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -37,6 +39,26 @@ internal class SettingsViewModel : INotifyPropertyChanged
     {
         get => _errorMessage;
         private set { _errorMessage = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// 测试同步的结果反馈。
+    /// </summary>
+    [DataMember]
+    public string? TestResultMessage
+    {
+        get => _testResultMessage;
+        private set { _testResultMessage = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// 是否正在执行测试同步。用于禁用按钮，避免重复触发。
+    /// </summary>
+    [DataMember]
+    public bool IsTesting
+    {
+        get => _isTesting;
+        private set { _isTesting = value; OnPropertyChanged(); }
     }
 
     [DataMember]
@@ -71,6 +93,12 @@ internal class SettingsViewModel : INotifyPropertyChanged
     [DataMember]
     public AsyncCommand SaveCommand { get; }
 
+    /// <summary>
+    /// 测试同步命令：保存当前配置并立即触发所选 Profile 的同步，用于验证配置是否正确。
+    /// </summary>
+    [DataMember]
+    public AsyncCommand TestSyncCommand { get; }
+
     public SettingsViewModel(SyncConfigurationService configService, SyncScheduler scheduler)
     {
         _configService = configService;
@@ -95,6 +123,8 @@ internal class SettingsViewModel : INotifyPropertyChanged
         });
 
         SaveCommand = new AsyncCommand(async (_, _) => await SaveWithFeedbackAsync());
+
+        TestSyncCommand = new AsyncCommand(async (_, _) => await TestSyncAsync());
     }
 
     private void AddProfile()
@@ -137,6 +167,54 @@ internal class SettingsViewModel : INotifyPropertyChanged
         catch (Exception ex)
         {
             ErrorMessage = $"保存失败: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// 测试同步：先保存当前配置（应用 UI 修改），再立即触发所选 Profile 的同步。
+    /// 用于在配置完成后验证仓库地址、Token、分支等是否正确。
+    /// </summary>
+    private async Task TestSyncAsync()
+    {
+        if (SelectedProfile is null || IsTesting) return;
+
+        IsTesting = true;
+        TestResultMessage = "正在测试同步...";
+
+        try
+        {
+            // 先保存配置，使 UI 修改应用到 Profile 并刷新定时器
+            await SaveAsync();
+            ErrorMessage = "保存成功";
+
+            // 获取保存后的最新 Profile 快照，避免使用过期引用
+            var profile = _configService.GetProfile(SelectedProfile.Profile.Id);
+            if (profile is null)
+            {
+                TestResultMessage = "测试失败：配置未找到";
+                return;
+            }
+
+            // 立即触发同步（与定时回调互斥）
+            var result = await _scheduler.ExecuteProfileAsync(profile);
+
+            TestResultMessage = result.Status switch
+            {
+                SyncOperationStatus.Succeeded =>
+                    $"测试成功：{result.CurrentMessage}",
+                SyncOperationStatus.PartialSuccess =>
+                    $"部分成功：{result.CurrentMessage}",
+                _ =>
+                    $"测试失败：{result.ErrorMessage ?? result.CurrentMessage}",
+            };
+        }
+        catch (Exception ex)
+        {
+            TestResultMessage = $"测试失败：{ex.Message}";
+        }
+        finally
+        {
+            IsTesting = false;
         }
     }
 
