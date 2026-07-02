@@ -15,11 +15,10 @@
     <Authors>MoYun</Authors>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove=".vsextension\**" />
-    <Content Remove=".vsextension\**" />
-    <EmbeddedResource Remove=".vsextension\**" />
-    <None Remove=".vsextension\**" />
-    <Page Remove=".vsextension\**" />
+    <Compile Remove=".vs\**" />
+    <EmbeddedResource Remove=".vs\**" />
+    <None Remove=".vs\**" />
+    <Page Remove=".vs\**" />
   </ItemGroup>
 
   <ItemGroup>
