@@ -165,10 +165,33 @@
             <Button Content="测试同步" Command="{Binding TestSyncCommand}" Margin="0,0,12,0"
                     IsEnabled="{Binding HasSelection}"
                     ToolTip="保存当前配置并立即触发所选 Profile 的同步，用于验证配置是否正确"/>
+            <Button Content="测试连接" Command="{Binding TestConnectionCommand}" Margin="0,0,12,0"
+                    IsEnabled="{Binding HasSelection}"
+                    ToolTip="只读校验仓库地址与凭据是否可用，不会合并或推送任何内容"/>
             <TextBlock Text="{Binding ErrorMessage}" VerticalAlignment="Center" Margin="0,0,12,0"
-                       Foreground="#0066CC"/>
+                       Foreground="#0066CC">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsDarkTheme}" Value="True">
+                                <Setter Property="Foreground" Value="#4FC1FF"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
             <TextBlock Text="{Binding TestResultMessage}" VerticalAlignment="Center"
-                       Foreground="#0066CC"/>
+                       Foreground="#0066CC">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsDarkTheme}" Value="True">
+                                <Setter Property="Foreground" Value="#4FC1FF"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
         </StackPanel>
 
         <!-- 主内容区域 -->

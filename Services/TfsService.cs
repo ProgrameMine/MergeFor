@@ -17,23 +17,34 @@ public class TfsService
     public TfsService(GitService gitService)
     {
         _gitService = gitService;
-        _httpClient = new HttpClient();
+        // 复用同一 HttpClient，并设置有限超时，避免连接泄漏与无限等待
+        _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
     }
 
-    public async Task<bool> TestConnectionAsync(string collectionUrl, string pat)
+    /// <summary>
+    /// 验证仓库地址与凭据是否可用。
+    /// 早期版本用 `{collectionUrl}/_apis/projects` 探测，但对 dev.azure.com/{org} 而言
+    /// 项目列表接口需要的是组织级地址，且用户填的多是仓库页面 URL，因此几乎必然失败。
+    /// 这里改为按解析出的 cloneUrl 直接做一次只读的 `git ls-remote`，
+    /// 与真正的同步路径完全一致，结论才可信。
+    /// </summary>
+    public async Task<(bool Success, string Message)> TestConnectionAsync(string repositoryUrl, string pat)
     {
+        if (!TfsRepositoryLocation.TryParse(repositoryUrl, out var location, out var parseError))
+        {
+            return (false, parseError ?? "仓库地址无法解析");
+        }
+
         try
         {
-            var request = new HttpRequestMessage(HttpMethod.Get, $"{collectionUrl.TrimEnd('/')}/_apis/projects?api-version=7.0");
-            request.Headers.Authorization = new("Basic", Convert.ToBase64String(
-                Encoding.ASCII.GetBytes($":{pat}")));
-
-            using var response = await _httpClient.SendAsync(request);
-            return response.IsSuccessStatusCode;
+            var ok = await _gitService.LsRemoteAsync(location!.CloneUrl, pat);
+            return ok
+                ? (true, $"连接成功：{location.Project}/{location.Repository}")
+                : (false, $"连接失败：无法访问 {location.CloneUrl}（请检查地址、项目名、仓库名与 PAT 权限）");
         }
-        catch
+        catch (Exception ex)
         {
-            return false;
+            return (false, $"连接失败：{ex.Message}");
         }
     }
 
@@ -43,14 +54,19 @@ public class TfsService
     /// 异常信息通过返回元组透传，避免静默吞掉（M2 修复）。
     /// </summary>
     public async Task<(bool Success, string? Error)> SyncAndMergeAsync(
-        string collectionUrl, string repoName, string pat,
+        string repositoryUrl, string pat,
         string sourceBranch, string targetBranch,
         MergeConflictStrategy conflictStrategy)
     {
         try
         {
-            var localPath = GetPersistentClonePath(collectionUrl, repoName);
-            var gitUrl = $"{collectionUrl.TrimEnd('/')}/{repoName}/_git/{repoName}";
+            if (!TfsRepositoryLocation.TryParse(repositoryUrl, out var location, out var parseError))
+            {
+                return (false, parseError ?? "TFS 仓库地址无法解析");
+            }
+
+            var localPath = GetPersistentClonePath(location!.CacheKey, location.Repository);
+            var gitUrl = location.CloneUrl;
 
             // 首次或上次克隆失败：clone；已存在且为 git 仓库：fetch 增量更新
             var isRepo = await _gitService.IsGitRepositoryAsync(localPath);
@@ -78,11 +94,34 @@ public class TfsService
             var checkoutTarget = await _gitService.CheckoutAsync(localPath, targetBranch);
             if (!checkoutTarget)
             {
-                return (false, $"无法切换到目标分支: {targetBranch}");
+                // 与 Git 路径保持一致：远端存在才创建本地跟踪分支，绝不从当前 HEAD 凭空新建
+                var remoteExists = await _gitService.RemoteBranchExistsAsync(localPath, targetBranch);
+                if (!remoteExists)
+                {
+                    return (false, $"目标分支不存在: origin/{targetBranch}（请检查分支名拼写）");
+                }
+
+                checkoutTarget = await _gitService.CheckoutTrackingBranchAsync(localPath, targetBranch);
+                if (!checkoutTarget)
+                {
+                    return (false, $"无法创建目标分支的本地跟踪分支: {targetBranch}");
+                }
             }
 
-            await _gitService.PullAsync(localPath, targetBranch, pat, null);
-            var mergeOk = await _gitService.MergeBranchAsync(localPath, sourceBranch, conflictStrategy);
+            var pullOk = await _gitService.PullAsync(localPath, targetBranch, pat, null);
+            if (!pullOk)
+            {
+                return (false, $"拉取目标分支失败: {targetBranch}");
+            }
+
+            // 与 Git 路径一致：优先使用 fetch 后的远端最新源分支，避免合并陈旧本地分支
+            var mergeSource = await _gitService.ResolveMergeSourceAsync(localPath, sourceBranch);
+            if (mergeSource is null)
+            {
+                return (false, $"源分支不存在: {sourceBranch}");
+            }
+
+            var mergeOk = await _gitService.MergeBranchAsync(localPath, mergeSource, conflictStrategy);
 
             if (!mergeOk)
             {
@@ -91,11 +130,16 @@ public class TfsService
                 {
                     await _gitService.AbortMergeAsync(localPath);
                 }
-                return (false, $"合并失败: {sourceBranch} -> {targetBranch}（策略: {conflictStrategy}）");
+                return (false, $"合并失败: {mergeSource} -> {targetBranch}（策略: {conflictStrategy}）");
             }
 
             var commitMsg = $"Auto-merge {sourceBranch} into {targetBranch} at {DateTime.Now:yyyy-MM-dd HH:mm:ss}";
-            await _gitService.CommitAsync(localPath, commitMsg);
+            var commitOk = await _gitService.CommitAsync(localPath, commitMsg);
+            if (!commitOk)
+            {
+                return (false, $"提交失败: {targetBranch}");
+            }
+
             var pushOk = await _gitService.PushAsync(localPath, targetBranch, pat, null);
 
             if (!pushOk)
@@ -112,11 +156,12 @@ public class TfsService
     }
 
     /// <summary>
-    /// 基于 collectionUrl + repoName 的哈希生成持久克隆目录，避免特殊字符问题与重复克隆。
+    /// 基于规范化后的克隆地址哈希生成持久克隆目录，避免特殊字符问题与重复克隆。
+    /// 仓库名只用于可读性前缀，目录唯一性由哈希保证。
     /// </summary>
-    private static string GetPersistentClonePath(string collectionUrl, string repoName)
+    private static string GetPersistentClonePath(string cacheKey, string repoName)
     {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{collectionUrl}/{repoName}"));
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(cacheKey));
         var hashStr = Convert.ToHexString(hash)[..16];
         var safeRepoName = string.Concat(repoName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
         return Path.Combine(Path.GetTempPath(), "MergeFor", "tfs-clones", $"{safeRepoName}-{hashStr}");

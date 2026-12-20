@@ -49,30 +49,6 @@ public sealed class SyncLogService
         WriteAsync("ERROR", profileName, message, ex);
 
     /// <summary>
-    /// 同步写入信息级日志（供同步流程中无法 await 的场景使用）。
-    /// </summary>
-    public void LogInfo(string message, string? profileName = null) =>
-        Write("INFO", profileName, message, null);
-
-    /// <summary>
-    /// 同步写入错误级日志。
-    /// </summary>
-    public void LogError(string message, string? profileName = null, Exception? ex = null) =>
-        Write("ERROR", profileName, message, ex);
-
-    /// <summary>
-    /// 同步写入成功级日志。
-    /// </summary>
-    public void LogSuccess(string message, string? profileName = null) =>
-        Write("SUCCESS", profileName, message, null);
-
-    /// <summary>
-    /// 同步写入警告级日志。
-    /// </summary>
-    public void LogWarning(string message, string? profileName = null) =>
-        Write("WARN", profileName, message, null);
-
-    /// <summary>
     /// 确保日志目录存在。
     /// </summary>
     private static void EnsureDirectory()
@@ -96,6 +72,7 @@ public sealed class SyncLogService
     private async Task WriteAsync(string level, string? profileName, string message, Exception? ex)
     {
         EnsureDirectory();
+        CleanupOldLogs();
         var line = FormatLine(level, profileName, message, ex);
 
         await _writeLock.WaitAsync();
@@ -114,25 +91,37 @@ public sealed class SyncLogService
     }
 
     /// <summary>
-    /// 同步写入日志。
+    /// 清理超过 30 天的旧日志文件，避免日志目录无限增长。
+    /// 在每次写入时触发，失败不抛出。
     /// </summary>
-    private void Write(string level, string? profileName, string message, Exception? ex)
+    private static void CleanupOldLogs()
     {
-        EnsureDirectory();
-        var line = FormatLine(level, profileName, message, ex);
-
-        _writeLock.Wait();
         try
         {
-            File.AppendAllText(CurrentLogFile, line, Encoding.UTF8);
+            if (!Directory.Exists(LogDirectory))
+            {
+                return;
+            }
+
+            var cutoff = DateTime.Today.AddDays(-30);
+            foreach (var file in Directory.EnumerateFiles(LogDirectory, "sync-*.log"))
+            {
+                if (File.GetLastWriteTime(file) < cutoff)
+                {
+                    try
+                    {
+                        File.Delete(file);
+                    }
+                    catch
+                    {
+                        // 单个文件删除失败不阻断
+                    }
+                }
+            }
         }
         catch
         {
-            // 日志写入失败不抛出
-        }
-        finally
-        {
-            _writeLock.Release();
+            // 清理失败不阻断日志写入
         }
     }
 

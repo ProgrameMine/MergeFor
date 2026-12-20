@@ -33,6 +33,10 @@ public class SyncNowCommand : Command
         try
         {
             await _configService.EnsureInitializedAsync();
+
+            // 兜底启动定时调度：即使扩展级 OnInitializedAsync 因时序原因未生效，
+            // 命令被注册时也会把定时器拉起来，保证"定时自动同步"真正成立。
+            await _scheduler.EnsureStartedAsync();
         }
         catch
         {

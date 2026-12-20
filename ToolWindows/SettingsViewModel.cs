@@ -1,6 +1,5 @@
 namespace MergeFor.ToolWindows;
 
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
@@ -18,6 +17,8 @@ internal class SettingsViewModel : INotifyPropertyChanged
 {
     private readonly SyncConfigurationService _configService;
     private readonly SyncScheduler _scheduler;
+    private readonly TfsService _tfsService;
+    private readonly GitService _gitService;
     private string? _errorMessage;
     private string? _testResultMessage;
     private bool _isTesting;
@@ -29,7 +30,7 @@ internal class SettingsViewModel : INotifyPropertyChanged
     public string ConfigPath => SyncConfigurationService.ConfigPath;
 
     [DataMember]
-    public ObservableCollection<ProfileEditViewModel> Profiles { get; } = new();
+    public ObservableList<ProfileEditViewModel> Profiles { get; } = new();
 
     /// <summary>
     /// 保存操作的反馈信息（成功/失败）。N6 修复：避免 fire-and-forget 吞异常。
@@ -81,38 +82,10 @@ internal class SettingsViewModel : INotifyPropertyChanged
 
     /// <summary>
     /// 当前是否为深色主题。用于在 XAML 中通过 DataTrigger 切换文字颜色。
-    /// 检测顺序：VS 注册表主题 -> Windows 系统文字颜色 -> 默认浅色。
+    /// 检测逻辑见 <see cref="ThemeDetector.IsDarkTheme"/>。
     /// </summary>
     [DataMember]
-    public bool IsDarkTheme { get; } = DetectDarkTheme();
-
-    /// <summary>
-    /// 检测当前是否为深色主题。
-    /// 优先读取 VS 主题注册表键，失败则回退到 Windows 系统文字颜色判断。
-    /// </summary>
-    private static bool DetectDarkTheme()
-    {
-        try
-        {
-            // VS 2022 主题存储在注册表中，键值包含 "Dark" 表示深色主题
-            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\VisualStudio\17.0_ApplicationPrivateSettings\ColorTheme");
-            var value = key?.GetValue("") as string;
-            if (!string.IsNullOrEmpty(value))
-            {
-                return value.Contains("Dark", StringComparison.OrdinalIgnoreCase);
-            }
-        }
-        catch
-        {
-            // 注册表读取失败，回退到系统颜色检测
-        }
-
-        // 回退：通过 Windows 系统文字颜色判断（文字颜色亮 = 深色主题）
-        var textColor = System.Windows.SystemColors.WindowTextColor;
-        var brightness = (textColor.R + textColor.G + textColor.B) / 3;
-        return brightness > 128;
-    }
+    public bool IsDarkTheme { get; } = ThemeDetector.IsDarkTheme();
 
     /// <summary>
     /// 使用 RemoteUI 官方 <see cref="AsyncCommand"/> 替代自定义 RelayCommand。
@@ -134,10 +107,31 @@ internal class SettingsViewModel : INotifyPropertyChanged
     [DataMember]
     public AsyncCommand TestSyncCommand { get; }
 
-    public SettingsViewModel(SyncConfigurationService configService, SyncScheduler scheduler)
+    /// <summary>
+    /// 测试连接命令：只读校验仓库地址与凭据，不产生任何合并/推送副作用。
+    /// 相比"测试同步"，它更适合在填写阶段反复确认地址是否正确。
+    /// </summary>
+    [DataMember]
+    public AsyncCommand TestConnectionCommand { get; }
+
+    public SettingsViewModel(
+        SyncConfigurationService configService,
+        SyncScheduler scheduler,
+        TfsService tfsService,
+        GitService gitService)
     {
         _configService = configService;
         _scheduler = scheduler;
+        _tfsService = tfsService;
+        _gitService = gitService;
+
+        // 换机器/换用户后 DPAPI 无法解密旧 Token：明确提示用户重新填写，
+        // 避免用户看到一串乱码 Token 却不知道问题出在哪。
+        if (_configService.UndecryptableTokenProfiles.Count > 0)
+        {
+            ErrorMessage = $"以下配置的 Token 无法在当前账户下解密，请重新填写："
+                + string.Join("、", _configService.UndecryptableTokenProfiles);
+        }
 
         // N8 修复：使用快照枚举，避免与并发增删竞争
         foreach (var profile in _configService.GetProfiles())
@@ -160,6 +154,8 @@ internal class SettingsViewModel : INotifyPropertyChanged
         SaveCommand = new AsyncCommand(async (_, _) => await SaveWithFeedbackAsync());
 
         TestSyncCommand = new AsyncCommand(async (_, _) => await TestSyncAsync());
+
+        TestConnectionCommand = new AsyncCommand(async (_, _) => await TestConnectionAsync());
     }
 
     private void AddProfile()
@@ -197,7 +193,16 @@ internal class SettingsViewModel : INotifyPropertyChanged
         try
         {
             await SaveAsync();
-            ErrorMessage = "保存成功";
+
+            // 提醒：仍有配置的 Token 处于不可解密状态，未重新填写就无法使用
+            var stillBroken = Profiles
+                .Where(p => p.Profile.TokenState == TokenState.Undecryptable)
+                .Select(p => p.Name)
+                .ToList();
+
+            ErrorMessage = stillBroken.Count == 0
+                ? "保存成功"
+                : $"保存成功，但以下配置的 Token 仍无法解密（已原样保留密文，请重新填写 Token）：{string.Join("、", stillBroken)}";
         }
         catch (Exception ex)
         {
@@ -253,6 +258,63 @@ internal class SettingsViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>
+    /// 测试连接：只读校验地址与凭据，不做合并、不提交、不推送。
+    /// 便于用户在填写阶段反复确认仓库地址（尤其 TFS 的项目/仓库段）是否正确。
+    /// </summary>
+    private async Task TestConnectionAsync()
+    {
+        if (SelectedProfile is null || IsTesting)
+        {
+            return;
+        }
+
+        IsTesting = true;
+        TestResultMessage = "正在测试连接...";
+
+        try
+        {
+            // 用界面上的当前值（而非已保存的配置）进行校验，方便边改边测
+            SelectedProfile.ApplyToProfile();
+            var profile = SelectedProfile.Profile;
+
+            if (string.IsNullOrWhiteSpace(profile.RepositoryUrl))
+            {
+                TestResultMessage = "测试失败：请先填写仓库地址";
+                return;
+            }
+
+            if (profile.Type == RepositoryType.Tfs)
+            {
+                // TFS 需要先确认地址能被正确解析，否则后续克隆必然失败
+                if (!TfsRepositoryLocation.TryParse(profile.RepositoryUrl, out var location, out var parseError))
+                {
+                    TestResultMessage = $"地址解析失败：{parseError}";
+                    return;
+                }
+
+                TestResultMessage = $"地址解析成功：{location!.Project}/{location.Repository}，正在验证访问权限...";
+                var (ok, message) = await _tfsService.TestConnectionAsync(profile.RepositoryUrl, profile.Token ?? string.Empty);
+                TestResultMessage = message;
+                return;
+            }
+
+            // Git 模式：直接 ls-remote 验证远端可达与凭据有效
+            var gitOk = await _gitService.LsRemoteAsync(profile.RepositoryUrl, profile.Token, profile.UserName);
+            TestResultMessage = gitOk
+                ? "连接成功：远端可访问"
+                : "连接失败：无法访问远端（请检查地址、网络与凭据）";
+        }
+        catch (Exception ex)
+        {
+            TestResultMessage = $"测试失败：{ex.Message}";
+        }
+        finally
+        {
+            IsTesting = false;
+        }
+    }
+
     private async Task SaveAsync()
     {
         // 先在 VM 侧收集 Profile 列表（含 ApplyToProfile 后的状态）
@@ -263,6 +325,13 @@ internal class SettingsViewModel : INotifyPropertyChanged
             profiles.Add(vm.Profile);
         }
 
+        // 输入校验：检查必填字段，避免无效配置写入文件
+        var validationError = ValidateProfiles(profiles);
+        if (validationError is not null)
+        {
+            throw new InvalidOperationException(validationError);
+        }
+
         // N1 修复：通过 ReplaceProfiles 在锁内整体替换，避免锁外 Clear/Add 与并发枚举竞争
         _configService.ReplaceProfiles(profiles);
 
@@ -270,6 +339,47 @@ internal class SettingsViewModel : INotifyPropertyChanged
 
         // N2 修复：保存后刷新定时器，使 IntervalMinutes/Enabled/增删 Profile 立即生效
         _scheduler.StartAllTimers();
+    }
+
+    /// <summary>
+    /// 校验 Profile 列表，返回错误信息（null 表示通过）。
+    /// </summary>
+    private static string? ValidateProfiles(List<SyncProfile> profiles)
+    {
+        if (profiles.Count == 0)
+        {
+            return null; // 允许空配置
+        }
+
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in profiles)
+        {
+            if (string.IsNullOrWhiteSpace(p.Name))
+            {
+                return "配置名称不能为空";
+            }
+            if (!names.Add(p.Name))
+            {
+                return $"配置名称重复：{p.Name}";
+            }
+            if (string.IsNullOrWhiteSpace(p.RepositoryUrl))
+            {
+                return $"配置 [{p.Name}] 的仓库地址不能为空";
+            }
+            if (string.IsNullOrWhiteSpace(p.SourceBranch))
+            {
+                return $"配置 [{p.Name}] 的源分支不能为空";
+            }
+            if (p.TargetBranches.Count == 0)
+            {
+                return $"配置 [{p.Name}] 的目标分支不能为空";
+            }
+            if (p.IntervalMinutes < 1)
+            {
+                return $"配置 [{p.Name}] 的间隔分钟数不能小于 1";
+            }
+        }
+        return null;
     }
 
     protected void OnPropertyChanged([CallerMemberName] string? name = null)

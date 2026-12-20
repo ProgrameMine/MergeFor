@@ -59,19 +59,10 @@ public class SyncConfigurationService
     public string? LastLoadError { get; private set; }
 
     /// <summary>
-    /// 当前配置引用。注意：返回引用后调用方枚举 Profiles 可能与其他线程的增删操作竞争，
-    /// 需要稳定快照请使用 <see cref="GetProfiles"/>。
+    /// 加载时无法解密 Token 的配置名列表（换机器/换用户后出现）。
+    /// 这些 Token 会原样保留在磁盘上，但当前不可用，需要用户重新填写。
     /// </summary>
-    public SyncConfiguration Config
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _config;
-            }
-        }
-    }
+    public IReadOnlyList<string> UndecryptableTokenProfiles { get; private set; } = Array.Empty<string>();
 
     /// <summary>
     /// 返回 Profiles 列表的浅拷贝快照，调用方可安全枚举而不受并发增删影响。
@@ -97,15 +88,27 @@ public class SyncConfigurationService
                 json = await File.ReadAllTextAsync(ConfigPath);
             }
 
+            // 记录无法解密的配置名，加载完成后提示用户重新填写 Token
+            var undecryptableNames = new List<string>();
+
             lock (_lock)
             {
                 if (json is not null)
                 {
                     _config = JsonSerializer.Deserialize<SyncConfiguration>(json) ?? CreateDefaultConfiguration();
-                    // 解密所有 Profile 的 Token（DPAPI 保护，仅当前用户可解密）
+                    // 解密所有 Profile 的 Token（DPAPI 保护，仅当前用户可解密）。
+                    // 无法解密的（换机器/换用户）记录状态并原样保留密文，
+                    // 由保存逻辑据此避免把密文当明文二次加密。
                     foreach (var profile in _config.Profiles)
                     {
-                        profile.Token = TokenProtector.Unprotect(profile.Token);
+                        var (state, value) = TokenProtector.Resolve(profile.Token);
+                        profile.TokenState = state;
+                        profile.Token = value;
+
+                        if (state == TokenState.Undecryptable)
+                        {
+                            undecryptableNames.Add(profile.Name);
+                        }
                     }
                 }
                 else
@@ -114,6 +117,13 @@ public class SyncConfigurationService
                     _config = CreateDefaultConfiguration();
                 }
                 LastLoadError = null;
+            }
+
+            if (undecryptableNames.Count > 0)
+            {
+                // 这是可恢复问题（重新填写 Token 即可），因此不覆盖 LastLoadError，
+                // 单独暴露给 UI，避免用户误以为整份配置损坏。
+                UndecryptableTokenProfiles = undecryptableNames;
             }
 
             // 首次运行时将默认配置持久化到磁盘，实现"安装后自动初始化配置文件"
@@ -184,7 +194,7 @@ public class SyncConfigurationService
                     Type = p.Type,
                     RepositoryUrl = p.RepositoryUrl,
                     LocalPath = p.LocalPath,
-                    Token = TokenProtector.Protect(p.Token),
+                    Token = ProtectForStorage(p),
                     UserName = p.UserName,
                     SourceBranch = p.SourceBranch,
                     TargetBranches = p.TargetBranches.ToList(),
@@ -193,7 +203,6 @@ public class SyncConfigurationService
                     AutoCommit = p.AutoCommit,
                     AutoPush = p.AutoPush,
                     CommitMessageTemplate = p.CommitMessageTemplate,
-                    Status = p.Status,
                 }).ToList()
             };
             json = JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true });
@@ -202,12 +211,26 @@ public class SyncConfigurationService
         await File.WriteAllTextAsync(ConfigPath, json);
     }
 
-    public void AddProfile(SyncProfile profile)
+    /// <summary>
+    /// 决定 Token 写入磁盘时的形态。
+    /// 关键分支：Token 处于 Undecryptable 状态时，内存里保存的是**原始密文**，
+    /// 必须原样写回。若走 Protect() 会把密文当作明文再加密一次，
+    /// 造成原始 Token 永久丢失（这是换机器后最隐蔽的数据损坏路径）。
+    /// </summary>
+    private static string? ProtectForStorage(SyncProfile profile)
     {
-        lock (_lock)
+        if (string.IsNullOrEmpty(profile.Token))
         {
-            _config.Profiles.Add(profile);
+            return null;
         }
+
+        if (profile.TokenState == TokenState.Undecryptable && TokenProtector.LooksLikeProtected(profile.Token))
+        {
+            // 原样保留密文，不重新加密
+            return profile.Token;
+        }
+
+        return TokenProtector.Protect(profile.Token);
     }
 
     /// <summary>
@@ -223,14 +246,6 @@ public class SyncConfigurationService
             {
                 _config.Profiles.Add(p);
             }
-        }
-    }
-
-    public void RemoveProfile(string id)
-    {
-        lock (_lock)
-        {
-            _config.Profiles.RemoveAll(p => p.Id == id);
         }
     }
 
@@ -252,10 +267,52 @@ public class SyncConfigurationService
 }
 
 /// <summary>
+/// Token 在配置文件中的存储状态。
+/// 必须把"明文"与"加密后无法解密"区分开：早期实现把两者混为一谈，
+/// 解密失败时直接把密文当明文返回，下一次保存会用密文再加密一次，
+/// 原始 Token 就被彻底覆盖、无法恢复（换机器/换用户后必然触发）。
+/// </summary>
+public enum TokenState
+{
+    /// <summary>未设置 Token。</summary>
+    None,
+
+    /// <summary>存储的是明文（旧版本配置或用户手工编辑）。</summary>
+    Plaintext,
+
+    /// <summary>存储的是 DPAPI 密文，且当前用户可成功解密。</summary>
+    Decrypted,
+
+    /// <summary>
+    /// 存储的是 DPAPI 密文，但当前用户/机器无法解密（换了账户或机器）。
+    /// 此状态下必须原样保留密文，绝不能当明文重新加密。
+    /// </summary>
+    Undecryptable,
+}
+
+/// <summary>
 /// 使用 DPAPI（CurrentUser 范围）加解密 Token，避免明文存储到配置文件。
 /// </summary>
 public static class TokenProtector
 {
+    /// <summary>
+    /// DPAPI 数据块的标准头部标识（DATA_BLOB 魔数）。
+    /// 用它来可靠区分"这串 Base64 是 DPAPI 密文"还是"这串就是明文"，
+    /// 而不是靠"解密失败就当作明文"这种有损猜法。
+    /// 实际字节（Windows DPAPI v1 输出）：
+    /// 01 00 00 00 D0 8C 9D DF 01 15 D1 11 8C 7A 00 C0 4F C2 97 EB
+    /// 注意第 13-14 字节是 8C 7A（provider GUID 字段），
+    /// 误写成 8A 39 会导致所有真实密文被判为明文。
+    /// </summary>
+    private static readonly byte[] DpapiMagic =
+    [
+        0x01, 0x00, 0x00, 0x00,
+        0xD0, 0x8C, 0x9D, 0xDF,
+        0x01, 0x15, 0xD1, 0x11,
+        0x8C, 0x7A, 0x00, 0xC0,
+        0x4F, 0xC2, 0x97, 0xEB,
+    ];
+
     public static string? Protect(string? plain)
     {
         if (string.IsNullOrEmpty(plain))
@@ -268,13 +325,59 @@ public static class TokenProtector
         return Convert.ToBase64String(encrypted);
     }
 
-    public static string? Unprotect(string? cipher)
+    /// <summary>
+    /// 判断字符串是否是 DPAPI 密文（而非明文）。
+    /// 只做格式判定，不尝试解密。
+    /// </summary>
+    public static bool LooksLikeProtected(string? value)
     {
-        if (string.IsNullOrEmpty(cipher))
+        if (string.IsNullOrEmpty(value))
         {
-            return cipher;
+            return false;
         }
 
+        byte[] bytes;
+        try
+        {
+            bytes = Convert.FromBase64String(value);
+        }
+        catch
+        {
+            // 不是合法 Base64，只能是明文
+            return false;
+        }
+
+        return bytes.Length >= DpapiMagic.Length &&
+               bytes.AsSpan(0, DpapiMagic.Length).SequenceEqual(DpapiMagic);
+    }
+
+    /// <summary>
+    /// 解析配置文件中存储的 Token，返回其状态与可用值。
+    /// - 明文：Value 为明文本身
+    /// - 可解密：Value 为明文
+    /// - 不可解密：Value 为**原始密文**，调用方必须原样保留，不得重新加密
+    /// </summary>
+    public static (TokenState State, string? Value) Resolve(string? stored)
+    {
+        if (string.IsNullOrEmpty(stored))
+        {
+            return (TokenState.None, null);
+        }
+
+        if (!LooksLikeProtected(stored))
+        {
+            // 不是 DPAPI 密文：按明文处理（兼容旧版本配置与手工编辑）
+            return (TokenState.Plaintext, stored);
+        }
+
+        var plain = TryDecrypt(stored);
+        return plain is not null
+            ? (TokenState.Decrypted, plain)
+            : (TokenState.Undecryptable, stored);
+    }
+
+    private static string? TryDecrypt(string cipher)
+    {
         try
         {
             var data = Convert.FromBase64String(cipher);
@@ -283,8 +386,12 @@ public static class TokenProtector
         }
         catch
         {
-            // 解密失败说明是明文 Token（旧版本配置或手动编辑），直接返回原值
-            return cipher;
+            return null;
         }
+    }
+
+    public static string? Unprotect(string? cipher)
+    {
+        return Resolve(cipher).Value;
     }
 }

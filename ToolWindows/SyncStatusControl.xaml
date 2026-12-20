@@ -2,7 +2,7 @@
               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
               xmlns:vm="clr-namespace:MergeFor.ToolWindows">
     <DataTemplate.Resources>
-        <!-- 远程 UI 的 DataTemplate 不会自动继承 VS 主题前景色，通过 DataTrigger 根据 IsDarkTheme 切换 -->
+        <!-- RemoteUI 的 DataTemplate 不会自动继承 VS 主题前景色，统一用 DataTrigger 按主题切换 -->
         <Style TargetType="TextBlock">
             <Setter Property="Foreground" Value="Black"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -14,7 +14,26 @@
             </Style.Triggers>
         </Style>
 
-        <!-- ListView 样式 -->
+        <Style TargetType="Button">
+            <Setter Property="Foreground" Value="Black"/>
+            <Setter Property="Background" Value="#ECECEC"/>
+            <Setter Property="BorderBrush" Value="#717171"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,4"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsDarkTheme}" Value="True">
+                    <Setter Property="Foreground" Value="White"/>
+                    <Setter Property="Background" Value="#3F3F3F"/>
+                    <Setter Property="BorderBrush" Value="#5A5A5A"/>
+                </DataTrigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#007ACC"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <Style TargetType="ListView">
             <Setter Property="Foreground" Value="Black"/>
             <Setter Property="Background" Value="White"/>
@@ -30,7 +49,6 @@
             </Style.Triggers>
         </Style>
 
-        <!-- GridViewColumnHeader 样式 -->
         <Style TargetType="GridViewColumnHeader">
             <Setter Property="Foreground" Value="Black"/>
             <Setter Property="Background" Value="#ECECEC"/>
@@ -46,46 +64,67 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-
-        <!-- 滚动条 -->
-        <Style TargetType="ScrollViewer">
-            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
-        </Style>
     </DataTemplate.Resources>
 
     <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
+        <!-- 标题 -->
         <TextBlock Grid.Row="0"
-                   Text="MergeFor 自动同步合并工具"
+                   Text="MergeFor 同步状态"
                    FontSize="16"
                    FontWeight="Bold"
-                   Margin="0,0,0,12"/>
+                   Margin="0,0,0,8"/>
 
-        <StackPanel Grid.Row="1" Margin="0,0,0,8">
-            <TextBlock Text="配置文件:" FontWeight="SemiBold"/>
-            <TextBlock Text="{Binding ConfigPath}" FontSize="11" TextWrapping="Wrap"/>
+        <!-- 工具栏 -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
+            <Button Content="刷新" Command="{Binding RefreshCommand}" Margin="0,0,6,0"/>
+            <Button Content="全部立即同步" Command="{Binding SyncAllCommand}" Margin="0,0,6,0"
+                    FontWeight="SemiBold" Padding="16,4"
+                    ToolTip="依次同步所有启用的配置，并在下方回显结果"/>
+            <Button Content="清空结果" Command="{Binding ClearCommand}" Margin="0,0,12,0"
+                    ToolTip="仅清空本窗口的展示，不影响配置文件与日志文件"/>
         </StackPanel>
 
-        <ListView Grid.Row="2"
+        <!-- 汇总 -->
+        <StackPanel Grid.Row="2" Margin="0,0,0,8">
+            <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding ConfigPath}" FontSize="11" Opacity="0.75" TextWrapping="Wrap"
+                       Margin="0,2,0,0"/>
+        </StackPanel>
+
+        <!-- 列表 -->
+        <ListView Grid.Row="3"
                   ItemsSource="{Binding Profiles}"
-                  IsEnabled="True">
+                  VerticalContentAlignment="Top">
             <ListView.View>
                 <GridView>
                     <GridViewColumn Header="名称" DisplayMemberBinding="{Binding Name}" Width="140"/>
-                    <GridViewColumn Header="类型" DisplayMemberBinding="{Binding Type}" Width="60"/>
-                    <GridViewColumn Header="仓库地址" DisplayMemberBinding="{Binding RepositoryUrl}" Width="200"/>
-                    <GridViewColumn Header="源分支" DisplayMemberBinding="{Binding SourceBranch}" Width="80"/>
-                    <GridViewColumn Header="目标分支" DisplayMemberBinding="{Binding TargetBranches}" Width="140"/>
-                    <GridViewColumn Header="合并策略" DisplayMemberBinding="{Binding ConflictStrategy}" Width="90"/>
-                    <GridViewColumn Header="计划" DisplayMemberBinding="{Binding Schedule}" Width="80"/>
-                    <GridViewColumn Header="启用" DisplayMemberBinding="{Binding Enabled}" Width="60"/>
+                    <GridViewColumn Header="类型" DisplayMemberBinding="{Binding Type}" Width="55"/>
+                    <GridViewColumn Header="源分支" DisplayMemberBinding="{Binding SourceBranch}" Width="90"/>
+                    <GridViewColumn Header="目标分支" DisplayMemberBinding="{Binding TargetBranches}" Width="130"/>
+                    <GridViewColumn Header="计划" DisplayMemberBinding="{Binding Schedule}" Width="90"/>
+                    <GridViewColumn Header="状态" DisplayMemberBinding="{Binding StatusText}" Width="70"/>
+                    <GridViewColumn Header="分支统计" DisplayMemberBinding="{Binding BranchStats}" Width="170"/>
+                    <GridViewColumn Header="最近执行" DisplayMemberBinding="{Binding LastRunAt}" Width="95"/>
+                    <GridViewColumn Header="耗时" DisplayMemberBinding="{Binding Duration}" Width="60"/>
+                    <GridViewColumn Header="说明" DisplayMemberBinding="{Binding Message}" Width="240"/>
                 </GridView>
             </ListView.View>
         </ListView>
+
+        <!-- 底部提示 -->
+        <TextBlock Grid.Row="4"
+                   Margin="0,8,0,0"
+                   FontSize="11"
+                   Opacity="0.7"
+                   TextWrapping="Wrap"
+                   Text="提示：定时任务按各配置的间隔自动执行。失败详情可查看  %APPDATA%\MergeFor\logs\sync-YYYY-MM-DD.log"/>
     </Grid>
 </DataTemplate>

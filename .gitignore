@@ -6,3 +6,13 @@
 /.vs/ProjectEvaluation
 /bin/Debug/net8.0-windows8.0
 /obj
+
+# 构建产物（Release 与打包输出）
+/bin/Release/
+/bin/**/MergeFor.vsix
+
+# 本地工具配置，不应入库
+/.claude/settings.local.json
+
+# VS 用户级缓存
+/.vs/
