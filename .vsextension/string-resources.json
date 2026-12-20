@@ -1,8 +1,9 @@
 {
   "MergeFor.Extension.DisplayName": "MergeFor 自动同步合并工具",
-  "MergeFor.Extension.Description": "定时自动同步TFS/GitHub代码并自动合并Git分支。配置文件：%APPDATA%\\MergeFor\\config.json（首次加载自动生成含禁用示例，Token 经 DPAPI 加密）。通过 扩展菜单 → MergeFor → 同步设置 可视化编辑。",
+  "MergeFor.Extension.Description": "定时自动同步TFS/GitHub代码并自动合并Git分支。配置文件：APPDATA\\MergeFor\\config.json（首次加载自动生成含禁用示例，Token 经 DPAPI 加密）。通过 扩展菜单 → MergeFor → 同步设置 可视化编辑。",
   "MergeFor.SyncNowCommand.DisplayName": "立即同步合并",
   "MergeFor.SyncStatusToolWindow.DisplayName": "同步状态",
+  "MergeFor.OpenSyncStatusCommand.DisplayName": "同步状态",
   "MergeFor.SyncSettingsCommand.DisplayName": "同步设置",
   "MergeFor.SettingsToolWindow.DisplayName": "同步配置"
 }
