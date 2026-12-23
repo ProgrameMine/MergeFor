@@ -85,10 +85,11 @@ public class TfsService
                 }
             }
 
-            var fetchOk = await _gitService.FetchAsync(localPath, pat, null);
+            var (fetchOk, fetchError) = await _gitService.FetchAsync(localPath, pat, null);
             if (!fetchOk)
             {
-                return (false, $"fetch 失败: {localPath}");
+                // 透传 git 原始报错，便于区分认证失败 / 网络问题 / 仓库不存在
+                return (false, $"fetch 失败: {fetchError ?? localPath}");
             }
 
             var checkoutTarget = await _gitService.CheckoutAsync(localPath, targetBranch);

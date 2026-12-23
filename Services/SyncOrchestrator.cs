@@ -93,6 +93,54 @@ public class SyncOrchestrator
     }
 
     /// <summary>
+    /// 把 git 的原始报错翻译成可操作的提示。
+    /// 用户最容易踩的是 PAT 过期/撤销，而 git 的英文报错并不直观。
+    /// </summary>
+    private static string DescribeGitFailure(string? gitError)
+    {
+        if (string.IsNullOrWhiteSpace(gitError))
+        {
+            return "未知原因（git 未返回错误信息）";
+        }
+
+        var text = gitError;
+
+        if (text.Contains("Authentication failed", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("Invalid username or token", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("could not read Username", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("terminal prompts disabled", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("Permission denied", StringComparison.OrdinalIgnoreCase))
+        {
+            return "认证失败，Token 无效或已过期，请在「同步设置」中重新填写 Token";
+        }
+
+        if (text.Contains("Repository not found", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("not found", StringComparison.OrdinalIgnoreCase))
+        {
+            return "仓库不存在或无权访问，请检查仓库地址与 Token 权限";
+        }
+
+        if (text.Contains("Could not resolve host", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("unable to access", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("Connection", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("timed out", StringComparison.OrdinalIgnoreCase))
+        {
+            return "无法连接远端，请检查网络或代理设置";
+        }
+
+        if (text.Contains("超时", StringComparison.Ordinal))
+        {
+            return "git 命令超时，请检查网络状况";
+        }
+
+        // 未匹配到已知模式时，保留 git 原始首行，避免丢失线索
+        var firstLine = text.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim())
+            .FirstOrDefault(l => l.Length > 0);
+        return string.IsNullOrEmpty(firstLine) ? text : firstLine;
+    }
+
+    /// <summary>
     /// 根据分支统计推断最终状态：
     /// - 全部成功 → Succeeded
     /// - 至少一个成功 → PartialSuccess
@@ -147,12 +195,15 @@ public class SyncOrchestrator
             await _log.LogInfoAsync($"拉取最新代码：{localPath}", profile.Name);
             // fetch 失败必须中止：否则会用旧代码继续合并，最终以"冲突"或"推送失败"
             // 这类误导性理由失败，掩盖真实的网络/凭据问题。
-            var fetchOk = await _gitService.FetchAsync(localPath, profile.Token, profile.UserName);
+            var (fetchOk, fetchError) = await _gitService.FetchAsync(
+                localPath, profile.Token, profile.UserName);
             if (!fetchOk)
             {
+                var reason = DescribeGitFailure(fetchError);
                 await _log.LogErrorAsync(
-                    $"拉取远端更新失败（请检查网络与凭据）：{localPath}", profile.Name);
-                throw new InvalidOperationException("拉取远端更新失败，已中止本次同步（未使用陈旧代码合并）");
+                    $"拉取远端更新失败：{reason}（git: {fetchError}）", profile.Name);
+                throw new InvalidOperationException(
+                    $"拉取远端更新失败：{reason}");
             }
         }
 
