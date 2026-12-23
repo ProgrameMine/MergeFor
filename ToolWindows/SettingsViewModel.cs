@@ -302,7 +302,7 @@ internal class SettingsViewModel : INotifyPropertyChanged
         if (isExplicitRefresh)
         {
             vm.SetAvailableBranches(
-                vm.AvailableBranches.Select(o => o.Name).ToList(), "正在获取分支列表...");
+                vm.AvailableBranches.ToList(), "正在获取分支列表...");
         }
 
         try
@@ -471,7 +471,7 @@ internal class ProfileEditViewModel : INotifyPropertyChanged
     private string? _userName;
     private string _sourceBranch = "main";
     private string _targetBranchesText = string.Empty;
-    private ObservableList<BranchOption> _availableBranches = new();
+    private ObservableList<string> _availableBranches = new();
     private string? _branchListStatus;
     private MergeConflictStrategy _conflictStrategy;
     private int _intervalMinutes = 60;
@@ -549,15 +549,49 @@ internal class ProfileEditViewModel : INotifyPropertyChanged
             _targetBranchesText = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SourceBranchWarning));
+            OnPropertyChanged(nameof(TargetBranch));
+        }
+    }
+
+    /// <summary>
+    /// 目标分支（下拉单选）。
+    /// 底层仍以 <see cref="TargetBranchesText"/> 为唯一存储，保持与配置文件格式兼容
+    /// （TargetBranches 是字符串数组，历史配置可能含多个值）；
+    /// 此属性只负责界面的单选框绑定。
+    /// </summary>
+    [DataMember]
+    public string? TargetBranch
+    {
+        get
+        {
+            // 取第一个非空值作为单选结果显示
+            return _targetBranchesText
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .FirstOrDefault();
+        }
+        set
+        {
+            if (_targetBranchesText == value)
+            {
+                return;
+            }
+
+            _targetBranchesText = value ?? string.Empty;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(TargetBranchesText));
+            OnPropertyChanged(nameof(SourceBranchWarning));
         }
     }
 
     /// <summary>
     /// 可选分支列表（来自远端实时查询，或本地克隆的缓存）。
-    /// 界面上源分支用下拉选择，目标分支用复选框多选，避免手填不存在的分支。
+    /// 源分支与目标分支都用下拉单选，避免手填不存在的分支。
+    ///
+    /// 注意：这里必须是纯 string 集合。RemoteUI 无法代理自定义类型
+    /// （曾用自定义 BranchOption 导致界面显示 RemoteUI.Internals.ObjectProxy）。
     /// </summary>
     [DataMember]
-    public ObservableList<BranchOption> AvailableBranches
+    public ObservableList<string> AvailableBranches
     {
         get => _availableBranches;
         private set { _availableBranches = value; OnPropertyChanged(); }
@@ -588,7 +622,7 @@ internal class ProfileEditViewModel : INotifyPropertyChanged
             }
 
             var warnings = new List<string>();
-            var names = AvailableBranches.Select(o => o.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var names = AvailableBranches.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             if (!string.IsNullOrWhiteSpace(_sourceBranch) &&
                 !names.Contains(_sourceBranch))
@@ -710,17 +744,6 @@ internal class ProfileEditViewModel : INotifyPropertyChanged
         _userName = Profile.UserName;
         _sourceBranch = Profile.SourceBranch;
         _targetBranchesText = string.Join(", ", Profile.TargetBranches);
-
-        // 已有候选列表时，按保存的目标分支回填勾选状态
-        if (AvailableBranches.Count > 0)
-        {
-            var targets = new HashSet<string>(
-                Profile.TargetBranches, StringComparer.OrdinalIgnoreCase);
-            foreach (var option in AvailableBranches)
-            {
-                option.IsSelected = targets.Contains(option.Name);
-            }
-        }
         _conflictStrategy = Profile.ConflictStrategy;
         _intervalMinutes = Profile.IntervalMinutes;
         _autoCommit = Profile.AutoCommit;
@@ -751,40 +774,14 @@ internal class ProfileEditViewModel : INotifyPropertyChanged
     /// </summary>
     public void SetAvailableBranches(IEnumerable<string> branches, string? status)
     {
-        // 保留当前已选中的分支：刷新列表不应清空用户的选择
-        var selected = GetSelectedTargets();
-
-        var list = new ObservableList<BranchOption>();
+        var list = new ObservableList<string>();
         foreach (var b in branches)
         {
-            var option = new BranchOption(b, selected.Contains(b));
-            option.SelectionChanged = OnTargetSelectionChanged;
-            list.Add(option);
+            list.Add(b);
         }
 
         AvailableBranches = list;
         BranchListStatus = status;
-        OnPropertyChanged(nameof(SourceBranchWarning));
-    }
-
-    /// <summary>
-    /// 读取当前勾选的目标分支。
-    /// </summary>
-    public List<string> GetSelectedTargets()
-    {
-        return AvailableBranches
-            .Where(o => o.IsSelected)
-            .Select(o => o.Name)
-            .ToList();
-    }
-
-    /// <summary>
-    /// 勾选变化时同步回 TargetBranchesText，保证保存时能拿到最新选择。
-    /// </summary>
-    private void OnTargetSelectionChanged()
-    {
-        _targetBranchesText = string.Join(", ", GetSelectedTargets());
-        OnPropertyChanged(nameof(TargetBranchesText));
         OnPropertyChanged(nameof(SourceBranchWarning));
     }
 

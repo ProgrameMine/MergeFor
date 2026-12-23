@@ -322,41 +322,20 @@
                                           IsEditable="True"
                                           ItemsSource="{Binding SelectedProfile.AvailableBranches}"
                                           Text="{Binding SelectedProfile.SourceBranch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                          ToolTip="从仓库真实分支中选择；也可编辑（用于远端刚建分支尚未刷新时）"/>
+                                          ToolTip="从仓库真实分支中选择（单选）"/>
                                 <Button Grid.Column="1" Content="刷新" Command="{Binding RefreshBranchesCommand}"
                                         Margin="6,2,0,2" Padding="10,4"
                                         ToolTip="重新从仓库获取分支列表"/>
                             </Grid>
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="目标分支:" VerticalAlignment="Top" Margin="0,6,0,0"/>
-                            <Border Grid.Row="1" Grid.Column="1" Margin="4,2"
-                                    BorderBrush="#717171" BorderThickness="1">
-                                <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl ItemsSource="{Binding SelectedProfile.AvailableBranches}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <CheckBox Content="{Binding Name}"
-                                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                          Margin="6,3"/>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
-                            </Border>
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="（请先点「刷新」获取分支列表）"
-                                       VerticalAlignment="Center" HorizontalAlignment="Left"
-                                       Margin="12,0,0,0" Opacity="0.6">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding SelectedProfile.AvailableBranches.Count}" Value="0">
-                                                <Setter Property="Visibility" Value="Visible"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="目标分支:"/>
+                            <ComboBox Grid.Row="1" Grid.Column="1"
+                                      Style="{StaticResource MergeForComboBox}"
+                                      Margin="4,2"
+                                      IsEditable="True"
+                                      ItemsSource="{Binding SelectedProfile.AvailableBranches}"
+                                      Text="{Binding SelectedProfile.TargetBranch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      ToolTip="从仓库真实分支中选择（单选）"/>
 
                             <TextBlock Grid.Row="2" Grid.Column="0" Text="合并策略:"/>
                             <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedProfile.BranchListStatus}"
