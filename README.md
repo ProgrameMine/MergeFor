@@ -5,7 +5,7 @@
 基于 [VisualStudio.Extensibility](https://learn.microsoft.com/zh-cn/visualstudio/extensibility/visualstudio.extensibility/) 新模型开发，进程外隔离运行，插件异常不影响 VS 主进程。
 
 - 开发者：**MoYun**
-- 版本：1.6.0
+- 版本：1.6.1
 - 适用：Visual Studio 2022 17.14 及以上（amd64 / arm64）
 
 ---
@@ -198,6 +198,11 @@ dotnet build MergeFor.csproj
 ---
 
 ## 版本历史
+
+### 1.6.1
+
+- 修复目标分支显示为 `RemoteUI.Internals.ObjectProxy`：自定义选项类型无法被 RemoteUI 代理，改用纯字符串集合
+- 源分支与目标分支统一改为下拉单选，不再手工输入
 
 ### 1.6.0
 
