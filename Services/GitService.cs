@@ -37,10 +37,17 @@ public class GitService
     /// <summary>
     /// 拉取远程更新。需要 Token 才能访问私有仓库。
     /// </summary>
-    public async Task<bool> FetchAsync(string localPath, string? token = null, string? userName = null)
+    /// <returns>
+    /// 成功返回 true；失败时 <paramref name="error"/> 携带 git 的原始报错，
+    /// 便于上层把「认证失败 / 网络不通 / 仓库不存在」等真实原因呈现给用户。
+    /// </returns>
+    public async Task<(bool Success, string? Error)> FetchAsync(
+        string localPath,
+        string? token = null,
+        string? userName = null)
     {
         var args = new List<string> { "fetch", "--all", "--prune" };
-        return await RunGitCommandAsync(args, localPath, env: BuildAuthEnvironment(token, userName));
+        return await RunGitCommandWithErrorAsync(args, localPath, BuildAuthEnvironment(token, userName));
     }
 
     /// <summary>
@@ -225,6 +232,26 @@ public class GitService
     {
         var (success, _) = await RunGitCommandWithOutputAsync(args, workingDir, throwOnError, stdinInput, env);
         return success;
+    }
+
+    /// <summary>
+    /// 执行 git 命令，并在失败时返回 git 的原始错误输出。
+    /// 用于需要把失败原因透传给用户的场景（如 fetch 的认证失败）。
+    /// </summary>
+    private async Task<(bool Success, string? Error)> RunGitCommandWithErrorAsync(
+        List<string> args,
+        string? workingDir,
+        Dictionary<string, string>? env)
+    {
+        var (exitCode, _, stderr) = await RunGitProcessAsync(args, workingDir, throwOnError: true, stdinInput: null, env);
+
+        if (exitCode == 0)
+        {
+            return (true, null);
+        }
+
+        // exitCode == -1 表示进程启动/超时，stderr 中已是诊断信息
+        return (false, string.IsNullOrWhiteSpace(stderr) ? null : stderr.Trim());
     }
 
     /// <summary>
