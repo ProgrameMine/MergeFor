@@ -4,6 +4,7 @@
   "MergeFor.SyncNowCommand.DisplayName": "立即同步合并",
   "MergeFor.SyncStatusToolWindow.DisplayName": "同步状态",
   "MergeFor.OpenSyncStatusCommand.DisplayName": "同步状态",
+  "MergeFor.SignInCommand.DisplayName": "登录仓库凭据",
   "MergeFor.SyncSettingsCommand.DisplayName": "同步设置",
   "MergeFor.SettingsToolWindow.DisplayName": "同步配置"
 }

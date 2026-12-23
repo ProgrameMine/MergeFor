@@ -25,6 +25,12 @@ public sealed class SyncLogService
         Path.Combine(LogDirectory, string.Format(LogFilePattern, DateTime.Today));
 
     /// <summary>
+    /// 日志目录的绝对路径。
+    /// 供界面展示真实位置，避免在提示文案里写 %APPDATA% 这类未展开的占位符。
+    /// </summary>
+    public static string DirectoryPath => LogDirectory;
+
+    /// <summary>
     /// 写入信息级日志。
     /// </summary>
     public Task LogInfoAsync(string message, string? profileName = null) =>
