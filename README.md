@@ -5,7 +5,7 @@
 基于 [VisualStudio.Extensibility](https://learn.microsoft.com/zh-cn/visualstudio/extensibility/visualstudio.extensibility/) 新模型开发，进程外隔离运行，插件异常不影响 VS 主进程。
 
 - 开发者：**MoYun**
-- 版本：1.3.0
+- 版本：1.3.1
 - 适用：Visual Studio 2022 17.14 及以上（amd64 / arm64）
 
 ---
@@ -198,6 +198,11 @@ dotnet build MergeFor.csproj
 ---
 
 ## 版本历史
+
+### 1.3.1
+
+- 同步失败时显示具体原因（Token 失效 / 仓库不存在 / 网络不通 / 超时），不再只有笼统的"拉取失败"
+- 补充开发约定文档，明确每次改动必须递增版本号
 
 ### 1.3.0
 
