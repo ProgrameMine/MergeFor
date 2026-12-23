@@ -5,7 +5,7 @@
 基于 [VisualStudio.Extensibility](https://learn.microsoft.com/zh-cn/visualstudio/extensibility/visualstudio.extensibility/) 新模型开发，进程外隔离运行，插件异常不影响 VS 主进程。
 
 - 开发者：**MoYun**
-- 版本：1.5.1
+- 版本：1.6.0
 - 适用：Visual Studio 2022 17.14 及以上（amd64 / arm64）
 
 ---
@@ -198,6 +198,13 @@ dotnet build MergeFor.csproj
 ---
 
 ## 版本历史
+
+### 1.6.0
+
+- **分支改为下拉选择**：源分支从下拉列表选择，目标分支用复选框多选，不再手填容易拼错的分支名
+- 分支列表取自仓库真实数据：优先远端实时查询（`git ls-remote`），远端不可达时回退到本地克隆的缓存
+- 切换配置或改完仓库地址后自动加载分支列表，也可点「刷新」手动重取
+- 当填写的分支不在候选列表中时给出提示（仍允许保存，用于远端刚建分支等场景）
 
 ### 1.5.1
 

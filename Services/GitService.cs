@@ -106,6 +106,104 @@ public class GitService
     }
 
     /// <summary>
+    /// 列出远端的所有分支名（不含 refs/heads/ 前缀），按名称排序。
+    /// 用于让用户在配置界面从真实分支列表中选择，避免手填不存在的分支。
+    /// </summary>
+    /// <returns>
+    /// 成功时 Success=true 且 Branches 为分支列表（可能为空库）；
+    /// 失败时 Success=false，Error 携带 git 原始报错。
+    /// </returns>
+    public async Task<(bool Success, List<string> Branches, string? Error)> ListRemoteBranchesAsync(
+        string repoUrl,
+        string? token = null,
+        string? userName = null)
+    {
+        var args = new List<string> { "ls-remote", "--heads", repoUrl };
+        var (exitCode, stdout, stderr) = await RunGitProcessAsync(
+            args, workingDir: null, throwOnError: true, stdinInput: null, env: BuildAuthEnvironment(token, userName));
+
+        if (exitCode != 0)
+        {
+            return (false, new List<string>(), string.IsNullOrWhiteSpace(stderr) ? null : stderr.Trim());
+        }
+
+        var branches = new List<string>();
+        foreach (var line in stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            // 每行形如：<sha>\trefs/heads/<branch>
+            var tab = line.IndexOf('\t');
+            if (tab < 0)
+            {
+                continue;
+            }
+
+            var refName = line[(tab + 1)..].Trim();
+            const string prefix = "refs/heads/";
+            if (refName.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                var name = refName[prefix.Length..];
+                if (name.Length > 0)
+                {
+                    branches.Add(name);
+                }
+            }
+        }
+
+        branches.Sort(StringComparer.OrdinalIgnoreCase);
+        return (true, branches, null);
+    }
+
+    /// <summary>
+    /// 列出本地仓库的本地分支 + 远端分支（去重排序）。
+    /// 用于无法访问远端时（离线/凭据失效）仍能基于现有克隆提供候选。
+    /// </summary>
+    public async Task<List<string>> ListLocalAndRemoteBranchesAsync(string localPath)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // 先取远端分支：refs/remotes/origin/*，去掉 origin/ 前缀和 HEAD
+        var (remoteExit, remoteOut, _) = await RunGitProcessAsync(
+            new List<string> { "for-each-ref", "--format=%(refname:short)", "refs/remotes/origin" },
+            localPath, throwOnError: false, stdinInput: null, env: null);
+
+        if (remoteExit == 0)
+        {
+            foreach (var line in remoteOut.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var name = line.Trim();
+                if (name.StartsWith("origin/", StringComparison.OrdinalIgnoreCase))
+                {
+                    name = name["origin/".Length..];
+                }
+
+                if (name.Length > 0 && !string.Equals(name, "HEAD", StringComparison.OrdinalIgnoreCase))
+                {
+                    result.Add(name);
+                }
+            }
+        }
+
+        // 再取本地分支：refs/heads/*
+        var (localExit, localOut, _) = await RunGitProcessAsync(
+            new List<string> { "for-each-ref", "--format=%(refname:short)", "refs/heads" },
+            localPath, throwOnError: false, stdinInput: null, env: null);
+
+        if (localExit == 0)
+        {
+            foreach (var line in localOut.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var name = line.Trim();
+                if (name.Length > 0)
+                {
+                    result.Add(name);
+                }
+            }
+        }
+
+        return result.OrderBy(b => b, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>
     /// 从远端分支创建本地跟踪分支并切换。仅在确认 origin/&lt;branch&gt; 存在时调用。
     /// 刻意不做"从当前 HEAD 新建分支"：分支名写错时那样会在远端凭空多出一个内容错误的分支。
     /// </summary>
