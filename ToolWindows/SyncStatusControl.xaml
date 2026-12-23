@@ -105,16 +105,15 @@
                   VerticalContentAlignment="Top">
             <ListView.View>
                 <GridView>
-                    <GridViewColumn Header="名称" DisplayMemberBinding="{Binding Name}" Width="140"/>
-                    <GridViewColumn Header="类型" DisplayMemberBinding="{Binding Type}" Width="55"/>
-                    <GridViewColumn Header="源分支" DisplayMemberBinding="{Binding SourceBranch}" Width="90"/>
-                    <GridViewColumn Header="目标分支" DisplayMemberBinding="{Binding TargetBranches}" Width="130"/>
-                    <GridViewColumn Header="计划" DisplayMemberBinding="{Binding Schedule}" Width="90"/>
+                    <GridViewColumn Header="执行时间" DisplayMemberBinding="{Binding LastRunAt}" Width="110"/>
+                    <GridViewColumn Header="名称" DisplayMemberBinding="{Binding Name}" Width="130"/>
+                    <GridViewColumn Header="类型" DisplayMemberBinding="{Binding Type}" Width="50"/>
+                    <GridViewColumn Header="源分支" DisplayMemberBinding="{Binding SourceBranch}" Width="80"/>
+                    <GridViewColumn Header="目标分支" DisplayMemberBinding="{Binding TargetBranches}" Width="120"/>
                     <GridViewColumn Header="状态" DisplayMemberBinding="{Binding StatusText}" Width="70"/>
-                    <GridViewColumn Header="分支统计" DisplayMemberBinding="{Binding BranchStats}" Width="170"/>
-                    <GridViewColumn Header="最近执行" DisplayMemberBinding="{Binding LastRunAt}" Width="95"/>
-                    <GridViewColumn Header="耗时" DisplayMemberBinding="{Binding Duration}" Width="60"/>
-                    <GridViewColumn Header="说明" DisplayMemberBinding="{Binding Message}" Width="240"/>
+                    <GridViewColumn Header="分支统计" DisplayMemberBinding="{Binding BranchStats}" Width="165"/>
+                    <GridViewColumn Header="耗时" DisplayMemberBinding="{Binding Duration}" Width="55"/>
+                    <GridViewColumn Header="说明" DisplayMemberBinding="{Binding Message}" Width="260"/>
                 </GridView>
             </ListView.View>
         </ListView>
@@ -125,6 +124,6 @@
                    FontSize="11"
                    Opacity="0.7"
                    TextWrapping="Wrap"
-                   Text="提示：定时任务按各配置的间隔自动执行。失败详情可查看  %APPDATA%\MergeFor\logs\sync-YYYY-MM-DD.log"/>
+                   Text="提示：列表按执行时间倒序，每次执行一条记录（保留最近 500 条）。完整日志见  %APPDATA%\MergeFor\logs\sync-YYYY-MM-DD.log"/>
     </Grid>
 </DataTemplate>

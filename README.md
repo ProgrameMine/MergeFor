@@ -5,7 +5,7 @@
 基于 [VisualStudio.Extensibility](https://learn.microsoft.com/zh-cn/visualstudio/extensibility/visualstudio.extensibility/) 新模型开发，进程外隔离运行，插件异常不影响 VS 主进程。
 
 - 开发者：**MoYun**
-- 版本：1.4.1
+- 版本：1.5.0
 - 适用：Visual Studio 2022 17.14 及以上（amd64 / arm64）
 
 ---
@@ -198,6 +198,14 @@ dotnet build MergeFor.csproj
 ---
 
 ## 版本历史
+
+### 1.5.0
+
+- **同步状态窗口改为展示执行历史**：每次执行保留一条记录，不再被下一次覆盖
+- 支持回溯任意一次同步的状态、分支统计、耗时与失败原因，按执行时间倒序排列
+- 历史持久化到 `%APPDATA%\MergeFor\history.json`，重启 VS 后仍可查看
+- 保留最近 500 条，超出后自动丢弃最旧的，避免文件无限增长
+- 配置被删除后，其历史记录仍会展示（名称取自记录快照）
 
 ### 1.4.1
 
