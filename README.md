@@ -5,7 +5,7 @@
 基于 [VisualStudio.Extensibility](https://learn.microsoft.com/zh-cn/visualstudio/extensibility/visualstudio.extensibility/) 新模型开发，进程外隔离运行，插件异常不影响 VS 主进程。
 
 - 开发者：**MoYun**
-- 版本：1.3.1
+- 版本：1.4.0
 - 适用：Visual Studio 2022 17.14 及以上（amd64 / arm64）
 
 ---
@@ -198,6 +198,13 @@ dotnet build MergeFor.csproj
 ---
 
 ## 版本历史
+
+### 1.4.0
+
+- 新增「登录仓库凭据」命令：凭据过期时可主动调起系统登录窗口（Git Credential Manager），无需手填 Token
+- 自动识别仓库类型：GitHub 走 GCM 的 GitHub 登录流程，Azure DevOps / TFS 走 OAuth 浏览器登录
+- 登录凭据由系统凭据管理器保存，本工具不接触、不存储凭据
+- 未安装或无法运行 GCM 时给出明确指引，而不是静默失败
 
 ### 1.3.1
 

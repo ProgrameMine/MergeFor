@@ -25,6 +25,7 @@ public class MergeForExtension : Extension
         serviceCollection.AddSingleton<TfsService>();
         serviceCollection.AddSingleton<SyncLogService>();
         serviceCollection.AddSingleton<SyncResultStore>();
+        serviceCollection.AddSingleton<CredentialAssistant>();
         serviceCollection.AddSingleton<SyncOrchestrator>();
         serviceCollection.AddSingleton<SyncScheduler>();
     }
