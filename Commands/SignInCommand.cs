@@ -47,8 +47,8 @@ public class SignInCommand : Command
             return;
         }
 
-        // 按仓库类型归类，一次登录覆盖同类仓库
-        var targets = new List<(CredentialAssistant.AuthTarget Target, string Url)>();
+        // 按仓库类型归类，一次登录覆盖同类仓库；同时记录每种类型关联的配置
+        var targets = new List<(CredentialAssistant.AuthTarget Target, string Url, List<string> ProfileIds)>();
         foreach (var profile in profiles)
         {
             var target = CredentialAssistant.DetectTarget(profile.RepositoryUrl, profile.Type);
@@ -57,9 +57,16 @@ public class SignInCommand : Command
                 continue;
             }
 
-            if (targets.All(t => t.Target != target))
+            var index = targets.FindIndex(t => t.Target == target);
+            if (index < 0)
             {
-                targets.Add((target, profile.RepositoryUrl));
+                targets.Add((target, profile.RepositoryUrl, new List<string> { profile.Id }));
+            }
+            else
+            {
+                var existing = targets[index];
+                existing.ProfileIds.Add(profile.Id);
+                targets[index] = existing;
             }
         }
 
@@ -84,15 +91,41 @@ public class SignInCommand : Command
         }
 
         var messages = new List<string>();
-        foreach (var (target, url) in targets)
+        var clearedTotal = 0;
+        var clearedNames = new List<string>();
+
+        foreach (var (target, url, profileIds) in targets)
         {
             var (ok, message) = await _credentialAssistant.PromptLoginAsync(
                 target, url, cancellationToken);
+
+            if (ok)
+            {
+                // 登录成功后清除这些配置里残留的旧凭据。
+                // 不清除的话，http.extraheader 会用旧 Token 覆盖新凭据，同步依旧失败。
+                var cleared = await _configService.ClearCredentialsAsync(profileIds);
+                if (cleared > 0)
+                {
+                    clearedTotal += cleared;
+                    clearedNames.AddRange(
+                        profiles.Where(p => profileIds.Contains(p.Id)).Select(p => p.Name));
+
+                    message += $"\n已清除 {cleared} 项配置中的失效凭据，后续将使用系统凭据管理器。";
+                }
+            }
+
             messages.Add($"{TargetName(target)}: {message}");
         }
 
+        var summary = string.Join("\n", messages);
+        if (clearedTotal > 0)
+        {
+            summary += $"\n\n已更新的配置：{string.Join("、", clearedNames.Distinct())}"
+                     + "\n可直接重新执行同步。";
+        }
+
         await shell.ShowPromptAsync(
-            string.Join("\n", messages),
+            summary,
             PromptOptions.OK,
             cancellationToken);
     }

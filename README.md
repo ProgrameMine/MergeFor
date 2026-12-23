@@ -5,7 +5,7 @@
 基于 [VisualStudio.Extensibility](https://learn.microsoft.com/zh-cn/visualstudio/extensibility/visualstudio.extensibility/) 新模型开发，进程外隔离运行，插件异常不影响 VS 主进程。
 
 - 开发者：**MoYun**
-- 版本：1.4.0
+- 版本：1.4.1
 - 适用：Visual Studio 2022 17.14 及以上（amd64 / arm64）
 
 ---
@@ -198,6 +198,12 @@ dotnet build MergeFor.csproj
 ---
 
 ## 版本历史
+
+### 1.4.1
+
+- 登录成功后自动清除配置中已失效的凭据，无需再手动清空 Token
+- 修复：配置里的旧 Token 通过 `http.extraheader` 覆盖系统凭据管理器，
+  导致重新登录后同步依然失败的问题
 
 ### 1.4.0
 

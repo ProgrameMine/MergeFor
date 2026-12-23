@@ -257,6 +257,53 @@ public class SyncConfigurationService
         }
     }
 
+    /// <summary>
+    /// 清除指定配置中已失效的凭据，使其回退到系统凭据管理器。
+    ///
+    /// 为什么必须这么做：配置里一旦存在 Token，git 会通过 http.extraheader 使用它，
+    /// 而 http.extraheader 的优先级高于凭据管理器——即使已通过登录窗口拿到了有效凭据，
+    /// 旧 Token 仍会覆盖它，同步继续失败。
+    ///
+    /// 语义上这是"清除失效凭据"而非"覆盖成新凭据"：
+    /// 工具不接触新凭据（它由系统凭据管理器保管），只是移除了挡路的旧值。
+    /// </summary>
+    /// <returns>实际被清除凭据的配置数量。</returns>
+    public async Task<int> ClearCredentialsAsync(IReadOnlyCollection<string> profileIds)
+    {
+        var cleared = 0;
+
+        lock (_lock)
+        {
+            foreach (var profile in _config.Profiles)
+            {
+                if (!profileIds.Contains(profile.Id))
+                {
+                    continue;
+                }
+
+                if (string.IsNullOrEmpty(profile.Token) && string.IsNullOrEmpty(profile.UserName))
+                {
+                    continue;
+                }
+
+                profile.Token = null;
+                profile.UserName = null;
+
+                // 关键：标记为 None，否则保存时会被 Undecryptable 分支原样写回旧密文
+                profile.TokenState = TokenState.None;
+                cleared++;
+            }
+        }
+
+        if (cleared > 0)
+        {
+            // 复用现有保存流程（含 DPAPI 处理与原子写入）
+            await SaveAsync();
+        }
+
+        return cleared;
+    }
+
     private static void EnsureDirectory()
     {
         if (!string.IsNullOrEmpty(ConfigDirectory) && !Directory.Exists(ConfigDirectory))
