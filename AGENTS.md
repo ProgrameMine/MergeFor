@@ -46,6 +46,11 @@ dotnet build MergeFor.csproj
 
 需要联网还原 NuGet 包；沙箱内构建需提权。
 
+> **只改版本号时必须用 `dotnet build MergeFor.csproj -t:Rebuild`。**
+> 增量构建不会重新生成 vsix，产物里仍是旧版本号，
+> 安装时会因版本未变被跳过（表现为"装了没生效"）。
+> 用 `scripts/verify-version.ps1` 可校验产物版本是否真的更新了。
+
 ## 代码约定
 
 - Git 调用一律通过 `GitService`，使用 `ArgumentList` 逐参数追加，禁止字符串拼接命令

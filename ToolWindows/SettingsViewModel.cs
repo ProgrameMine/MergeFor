@@ -19,6 +19,7 @@ internal class SettingsViewModel : INotifyPropertyChanged
     private readonly SyncScheduler _scheduler;
     private readonly TfsService _tfsService;
     private readonly GitService _gitService;
+    private readonly BranchCatalog _branchCatalog;
     private string? _errorMessage;
     private string? _testResultMessage;
     private bool _isTesting;
@@ -73,6 +74,12 @@ internal class SettingsViewModel : INotifyPropertyChanged
                 _selectedProfile = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasSelection));
+
+                // 切换配置时自动拉取该仓库的分支列表
+                if (value is not null)
+                {
+                    _ = LoadBranchesForSelectedAsync(value);
+                }
             }
         }
     }
@@ -114,16 +121,24 @@ internal class SettingsViewModel : INotifyPropertyChanged
     [DataMember]
     public AsyncCommand TestConnectionCommand { get; }
 
+    /// <summary>
+    /// 刷新所选配置的分支列表（远端实时查询）。
+    /// </summary>
+    [DataMember]
+    public AsyncCommand RefreshBranchesCommand { get; }
+
     public SettingsViewModel(
         SyncConfigurationService configService,
         SyncScheduler scheduler,
         TfsService tfsService,
-        GitService gitService)
+        GitService gitService,
+        BranchCatalog branchCatalog)
     {
         _configService = configService;
         _scheduler = scheduler;
         _tfsService = tfsService;
         _gitService = gitService;
+        _branchCatalog = branchCatalog;
 
         // 换机器/换用户后 DPAPI 无法解密旧 Token：明确提示用户重新填写，
         // 避免用户看到一串乱码 Token 却不知道问题出在哪。
@@ -156,6 +171,14 @@ internal class SettingsViewModel : INotifyPropertyChanged
         TestSyncCommand = new AsyncCommand(async (_, _) => await TestSyncAsync());
 
         TestConnectionCommand = new AsyncCommand(async (_, _) => await TestConnectionAsync());
+
+        RefreshBranchesCommand = new AsyncCommand(async (_, _) =>
+        {
+            if (SelectedProfile is not null)
+            {
+                await LoadBranchesForSelectedAsync(SelectedProfile, isExplicitRefresh: true);
+            }
+        });
     }
 
     private void AddProfile()
@@ -255,6 +278,52 @@ internal class SettingsViewModel : INotifyPropertyChanged
         finally
         {
             IsTesting = false;
+        }
+    }
+
+    /// <summary>
+    /// 拉取并填充所选配置的候选分支列表。
+    /// 自动触发时静默失败（只更新状态文案）；用户点「刷新分支」时给出明确提示。
+    /// </summary>
+    private async Task LoadBranchesForSelectedAsync(
+        ProfileEditViewModel vm,
+        bool isExplicitRefresh = false)
+    {
+        // 用界面上的当前值构造临时配置去查询，这样改完仓库地址后无需先保存
+        vm.ApplyToProfile();
+        var profile = vm.Profile;
+
+        if (string.IsNullOrWhiteSpace(profile.RepositoryUrl))
+        {
+            vm.SetAvailableBranches([], "请先填写仓库地址");
+            return;
+        }
+
+        if (isExplicitRefresh)
+        {
+            vm.SetAvailableBranches(
+                vm.AvailableBranches.ToList(), "正在获取分支列表...");
+        }
+
+        try
+        {
+            var (ok, branches, source, error) = await _branchCatalog.GetBranchesAsync(profile);
+
+            if (ok)
+            {
+                var status = branches.Count == 0
+                    ? "仓库中没有任何分支"
+                    : $"共 {branches.Count} 个分支（来自{source}）";
+                vm.SetAvailableBranches(branches, status);
+            }
+            else
+            {
+                vm.SetAvailableBranches([], error ?? "获取分支列表失败");
+            }
+        }
+        catch (Exception ex)
+        {
+            vm.SetAvailableBranches([], $"获取分支列表失败：{ex.Message}");
         }
     }
 
@@ -402,6 +471,8 @@ internal class ProfileEditViewModel : INotifyPropertyChanged
     private string? _userName;
     private string _sourceBranch = "main";
     private string _targetBranchesText = string.Empty;
+    private ObservableList<string> _availableBranches = new();
+    private string? _branchListStatus;
     private MergeConflictStrategy _conflictStrategy;
     private int _intervalMinutes = 60;
     private bool _autoCommit = true;
@@ -461,14 +532,116 @@ internal class ProfileEditViewModel : INotifyPropertyChanged
     public string SourceBranch
     {
         get => _sourceBranch;
-        set { _sourceBranch = value; OnPropertyChanged(); }
+        set
+        {
+            _sourceBranch = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SourceBranchWarning));
+        }
     }
 
     [DataMember]
     public string TargetBranchesText
     {
         get => _targetBranchesText;
-        set { _targetBranchesText = value; OnPropertyChanged(); }
+        set
+        {
+            _targetBranchesText = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SourceBranchWarning));
+            OnPropertyChanged(nameof(TargetBranch));
+        }
+    }
+
+    /// <summary>
+    /// 目标分支（下拉单选）。
+    /// 底层仍以 <see cref="TargetBranchesText"/> 为唯一存储，保持与配置文件格式兼容
+    /// （TargetBranches 是字符串数组，历史配置可能含多个值）；
+    /// 此属性只负责界面的单选框绑定。
+    /// </summary>
+    [DataMember]
+    public string? TargetBranch
+    {
+        get
+        {
+            // 取第一个非空值作为单选结果显示
+            return _targetBranchesText
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .FirstOrDefault();
+        }
+        set
+        {
+            if (_targetBranchesText == value)
+            {
+                return;
+            }
+
+            _targetBranchesText = value ?? string.Empty;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(TargetBranchesText));
+            OnPropertyChanged(nameof(SourceBranchWarning));
+        }
+    }
+
+    /// <summary>
+    /// 可选分支列表（来自远端实时查询，或本地克隆的缓存）。
+    /// 源分支与目标分支都用下拉单选，避免手填不存在的分支。
+    ///
+    /// 注意：这里必须是纯 string 集合。RemoteUI 无法代理自定义类型
+    /// （曾用自定义 BranchOption 导致界面显示 RemoteUI.Internals.ObjectProxy）。
+    /// </summary>
+    [DataMember]
+    public ObservableList<string> AvailableBranches
+    {
+        get => _availableBranches;
+        private set { _availableBranches = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// 分支列表的加载状态说明，例如"共 12 个分支（来自远端）"或失败原因。
+    /// </summary>
+    [DataMember]
+    public string? BranchListStatus
+    {
+        get => _branchListStatus;
+        private set { _branchListStatus = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// 当已填写的分支不在候选列表中时给出提示。
+    /// 仍然允许保存（远端可能刚建分支、或离线时只有缓存），但要让用户知情。
+    /// </summary>
+    [DataMember]
+    public string? SourceBranchWarning
+    {
+        get
+        {
+            if (AvailableBranches.Count == 0)
+            {
+                return null;
+            }
+
+            var warnings = new List<string>();
+            var names = AvailableBranches.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            if (!string.IsNullOrWhiteSpace(_sourceBranch) &&
+                !names.Contains(_sourceBranch))
+            {
+                warnings.Add($"源分支「{_sourceBranch}」不在分支列表中");
+            }
+
+            var targets = _targetBranchesText
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(t => !names.Contains(t))
+                .ToList();
+
+            if (targets.Count > 0)
+            {
+                warnings.Add($"目标分支「{string.Join("、", targets)}」不在分支列表中");
+            }
+
+            return warnings.Count == 0 ? null : string.Join("；", warnings);
+        }
     }
 
     public MergeConflictStrategy ConflictStrategy
@@ -593,6 +766,23 @@ internal class ProfileEditViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(AutoPush));
         OnPropertyChanged(nameof(CommitMessageTemplate));
         OnPropertyChanged(nameof(Enabled));
+    }
+
+    /// <summary>
+    /// 更新可选分支列表，并刷新相关提示。
+    /// 由外层 ViewModel 拉取数据后调用（拉取需要访问远端，属异步操作）。
+    /// </summary>
+    public void SetAvailableBranches(IEnumerable<string> branches, string? status)
+    {
+        var list = new ObservableList<string>();
+        foreach (var b in branches)
+        {
+            list.Add(b);
+        }
+
+        AvailableBranches = list;
+        BranchListStatus = status;
+        OnPropertyChanged(nameof(SourceBranchWarning));
     }
 
     public void ApplyToProfile()
