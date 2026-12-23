@@ -87,7 +87,9 @@ if (Test-Path $built) {
     Write-Host "  Identity/@Version = $builtVersion"
 
     if ($builtVersion -ne "$version.0") {
-        Fail "产物版本 ($builtVersion) 应为 $version.0，请重新构建"
+        Fail "产物版本 ($builtVersion) 应为 $version.0 —— 请执行 dotnet build -t:Rebuild"
+        Write-Host "        提示：仅修改 csproj 版本号时，增量构建可能不会重新打包 vsix，" -ForegroundColor Yellow
+        Write-Host "              导致产物仍带旧版本号而安装时被跳过。" -ForegroundColor Yellow
     } else {
         Pass "产物版本已同步（安装器会识别为更新）"
     }

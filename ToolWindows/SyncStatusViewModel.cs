@@ -26,6 +26,18 @@ internal class SyncStatusViewModel : INotifyPropertyChanged
     [DataMember]
     public string ConfigPath { get; }
 
+    /// <summary>
+    /// 日志目录提示文案，含真实绝对路径（已展开，不是 %APPDATA% 占位符）。
+    /// </summary>
+    [DataMember]
+    public string LogDirectoryText => $"完整日志目录：{SyncLogService.DirectoryPath}";
+
+    /// <summary>
+    /// 当天日志文件的提示文案，含真实绝对路径。
+    /// </summary>
+    [DataMember]
+    public string CurrentLogFileText => $"今日日志文件：{SyncLogService.CurrentLogFile}";
+
     [DataMember]
     public ObservableList<ProfileStatusViewModel> Profiles { get; } = new();
 

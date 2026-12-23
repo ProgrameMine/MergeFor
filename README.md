@@ -5,7 +5,7 @@
 基于 [VisualStudio.Extensibility](https://learn.microsoft.com/zh-cn/visualstudio/extensibility/visualstudio.extensibility/) 新模型开发，进程外隔离运行，插件异常不影响 VS 主进程。
 
 - 开发者：**MoYun**
-- 版本：1.5.0
+- 版本：1.5.1
 - 适用：Visual Studio 2022 17.14 及以上（amd64 / arm64）
 
 ---
@@ -198,6 +198,10 @@ dotnet build MergeFor.csproj
 ---
 
 ## 版本历史
+
+### 1.5.1
+
+- 状态窗口底部改为显示日志的真实绝对路径，不再显示 `%APPDATA%` 占位符
 
 ### 1.5.0
 
